@@ -7,7 +7,7 @@ plugins {
 }
 
 android {
-    namespace = "dev.lull.app"
+    namespace = "dev.somnus.app"
 
     // Compose 1.13 requires compiling against API 37.1 or later. In AGP 9 the
     // minor API level is a separate property; `compileSdk = 37` alone resolves
@@ -16,7 +16,7 @@ android {
     compileSdkMinor = 1
 
     defaultConfig {
-        applicationId = "dev.lull.app"
+        applicationId = "dev.somnus.app"
         minSdk = 26
         targetSdk = 36
         versionCode = 1

@@ -1,4 +1,4 @@
-package dev.lull.app.ui.theme
+package dev.somnus.app.ui.theme
 
 import android.app.Activity
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -13,26 +13,26 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 
-private val LullColorScheme = darkColorScheme(
-    primary = LullAccent,
-    onPrimary = LullOnAccent,
-    primaryContainer = LullAccentDim,
-    onPrimaryContainer = LullTextPrimary,
-    secondary = LullAccentDim,
-    onSecondary = LullTextPrimary,
-    background = LullBlack,
-    onBackground = LullTextPrimary,
-    surface = LullBlack,
-    onSurface = LullTextPrimary,
-    surfaceVariant = LullSurface,
-    onSurfaceVariant = LullTextSecondary,
-    surfaceContainer = LullSurface,
-    surfaceContainerHigh = LullSurfaceHigh,
-    outline = LullOutline,
-    outlineVariant = LullOutline,
+private val SomnusColorScheme = darkColorScheme(
+    primary = SomnusAccent,
+    onPrimary = SomnusOnAccent,
+    primaryContainer = SomnusAccentDim,
+    onPrimaryContainer = SomnusTextPrimary,
+    secondary = SomnusAccentDim,
+    onSecondary = SomnusTextPrimary,
+    background = SomnusBlack,
+    onBackground = SomnusTextPrimary,
+    surface = SomnusBlack,
+    onSurface = SomnusTextPrimary,
+    surfaceVariant = SomnusSurface,
+    onSurfaceVariant = SomnusTextSecondary,
+    surfaceContainer = SomnusSurface,
+    surfaceContainerHigh = SomnusSurfaceHigh,
+    outline = SomnusOutline,
+    outlineVariant = SomnusOutline,
 )
 
-private val LullTypography = Typography(
+private val SomnusTypography = Typography(
     displaySmall = TextStyle(fontSize = 34.sp, fontWeight = FontWeight.Light, letterSpacing = 0.5.sp),
     titleLarge = TextStyle(fontSize = 21.sp, fontWeight = FontWeight.Normal, letterSpacing = 0.3.sp),
     bodyLarge = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Normal, letterSpacing = 0.2.sp),
@@ -40,12 +40,12 @@ private val LullTypography = Typography(
 )
 
 /**
- * Lull is dark-only on purpose. [darkTheme] exists so previews can be forced,
+ * Somnus is dark-only on purpose. [darkTheme] exists so previews can be forced,
  * but there is no light scheme to fall back to: a light theme would defeat
  * the point of the app.
  */
 @Composable
-fun LullTheme(
+fun SomnusTheme(
     @Suppress("UNUSED_PARAMETER") darkTheme: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit,
 ) {
@@ -57,8 +57,8 @@ fun LullTheme(
         }
     }
     MaterialTheme(
-        colorScheme = LullColorScheme,
-        typography = LullTypography,
+        colorScheme = SomnusColorScheme,
+        typography = SomnusTypography,
         content = content,
     )
 }

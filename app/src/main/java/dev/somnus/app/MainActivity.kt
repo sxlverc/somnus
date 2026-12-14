@@ -1,4 +1,4 @@
-package dev.lull.app
+package dev.somnus.app
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -15,14 +15,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
-import dev.lull.app.ui.theme.LullTheme
+import dev.somnus.app.ui.theme.SomnusTheme
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         setContent {
-            LullTheme {
+            SomnusTheme {
                 Scaffold(modifier = Modifier.fillMaxSize()) { inner ->
                     Placeholder(Modifier.padding(inner))
                 }
@@ -38,7 +38,7 @@ private fun Placeholder(modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text("Lull", style = MaterialTheme.typography.displaySmall)
+        Text("Somnus", style = MaterialTheme.typography.displaySmall)
         Text(
             "sleep sounds",
             style = MaterialTheme.typography.bodyLarge,
@@ -50,5 +50,5 @@ private fun Placeholder(modifier: Modifier = Modifier) {
 @Preview(showBackground = true, backgroundColor = 0xFF000000)
 @Composable
 private fun PlaceholderPreview() {
-    LullTheme { Placeholder() }
+    SomnusTheme { Placeholder() }
 }

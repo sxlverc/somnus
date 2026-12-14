@@ -2,7 +2,7 @@
 <resources>
     <!-- Splash/window background is pure black so launching the app in a dark
          bedroom never flashes a bright frame before Compose draws. -->
-    <style name="Theme.Lull" parent="android:Theme.Material.NoActionBar">
+    <style name="Theme.Somnus" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@android:color/black</item>
         <item name="android:navigationBarColor">@android:color/black</item>
         <item name="android:statusBarColor">@android:color/black</item>

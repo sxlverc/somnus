@@ -1,4 +1,4 @@
-# Lull
+# Somnus
 
 Ambient sleep sounds for Android. Offline, no accounts, no tracking, no network
 permission.
@@ -49,9 +49,9 @@ Build, install, look at the result:
 
 ```fish
 ./gradlew installDebug
-adb shell am start -W -n dev.lull.app/.MainActivity
+adb shell am start -W -n dev.somnus.app/.MainActivity
 adb exec-out screencap -p > /tmp/screen.png
-adb logcat -d --pid=(adb shell pidof dev.lull.app | string trim)
+adb logcat -d --pid=(adb shell pidof dev.somnus.app | string trim)
 ```
 
 Mirror the phone while developing:
