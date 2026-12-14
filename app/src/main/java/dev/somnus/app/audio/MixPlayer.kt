@@ -11,6 +11,9 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.SimpleBasePlayer
 import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
@@ -45,7 +48,13 @@ class MixPlayer(
     looper: Looper = Looper.getMainLooper(),
 ) : SimpleBasePlayer(looper) {
 
-    private class LayerPlayer(val sound: Sound, val player: ExoPlayer, var volume: Float)
+    private class LayerPlayer(
+        val sound: Sound,
+        val player: ExoPlayer,
+        var volume: Float,
+        /** This layer's own low-pass, used to place it outside an enclosing sound. */
+        val muffle: MuffleProcessor,
+    )
 
     private val audioManager = context.getSystemService(AudioManager::class.java)
     private val focus = AudioFocusHolder(audioManager, ::onFocusChanged)
@@ -195,6 +204,8 @@ class MixPlayer(
             it.volume = clamped
             it.player.volume = clamped * masterVolume
         }
+        // An enclosing sound's slider also sets how enclosed the listener is.
+        if (sound.enclosure > 0f) applyMuffle()
         invalidateState()
     }
 
@@ -213,15 +224,17 @@ class MixPlayer(
         wanted.forEach { (sound, layer) ->
             val existing = layers[sound]
             if (existing == null) {
-                layers[sound] = LayerPlayer(sound, createPlayer(sound), layer.volume)
+                val muffle = MuffleProcessor()
+                layers[sound] = LayerPlayer(sound, createPlayer(sound, muffle), layer.volume, muffle)
             } else {
                 existing.volume = layer.volume
             }
         }
         applyVolumes()
+        applyMuffle()
     }
 
-    private fun createPlayer(sound: Sound): ExoPlayer {
+    private fun createPlayer(sound: Sound, muffle: MuffleProcessor): ExoPlayer {
         val dataSourceFactory = if (sound.noise != null) {
             NoiseDataSource.Factory()
         } else {
@@ -230,7 +243,22 @@ class MixPlayer(
         val uri = sound.noise?.let { noiseUri(it) }
             ?: android.net.Uri.parse("asset:///${sound.assetPath}")
 
-        val player = ExoPlayer.Builder(context)
+        // The muffle filter has to live inside this layer's own audio sink:
+        // each layer needs its own amount, and an enclosing sound must stay dry
+        // while everything around it is filtered.
+        val renderers = object : DefaultRenderersFactory(context) {
+            override fun buildAudioSink(
+                context: Context,
+                enableFloatOutput: Boolean,
+                enableAudioOutputPlaybackParams: Boolean,
+            ): AudioSink = DefaultAudioSink.Builder(context)
+                .setEnableFloatOutput(enableFloatOutput)
+                .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
+                .setAudioProcessors(arrayOf(muffle))
+                .build()
+        }
+
+        val player = ExoPlayer.Builder(context, renderers)
             .setLoadControl(ambientLoadControl())
             .setMediaSourceFactory(ProgressiveMediaSource.Factory(dataSourceFactory))
             .build()
@@ -269,6 +297,22 @@ class MixPlayer(
 
     private fun applyVolumes() {
         layers.values.forEach { it.player.volume = it.volume * masterVolume }
+    }
+
+    /**
+     * Put every ordinary layer behind whichever enclosing sound is loudest.
+     *
+     * Several enclosing sounds can be on at once; you cannot be in two places,
+     * so the strongest wins rather than the amounts adding up.
+     */
+    private fun applyMuffle() {
+        val amount = layers.values
+            .filter { it.sound.enclosure > 0f }
+            .maxOfOrNull { it.sound.enclosure * it.volume }
+            ?: 0f
+        layers.values.forEach { layer ->
+            layer.muffle.setAmount(if (layer.sound.enclosure > 0f) 0f else amount)
+        }
     }
 
     private fun startAll() {

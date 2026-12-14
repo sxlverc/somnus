@@ -34,14 +34,25 @@ enum class Sound(
      * loudness of the shipped assets - see scripts/process-sounds.sh.
      */
     val defaultVolume: Float = 0.6f,
+    /**
+     * How much this sound is a *place* rather than a sound, 0 to 1.
+     *
+     * Sitting in a car is not a noise you add to a mix, it is somewhere you
+     * are: everything else should then be heard through the car. A non-zero
+     * value low-passes every other layer, scaled by this sound's own slider,
+     * so the slider reads as "how enclosed am I" as well as "how loud".
+     * Enclosing sounds are not muffled by themselves or by each other - you
+     * are inside them.
+     */
+    val enclosure: Float = 0f,
 ) {
     // Declaration order is the order of the tiles on screen, paired into rows,
     // so related textures sit next to each other. Reordering is safe: mixes are
     // persisted by `id`, never by ordinal.
     RAIN("rain", R.string.sound_rain, assetPath = "sounds/rain.ogg", defaultVolume = 0.78f),
     THUNDERSTORM("thunderstorm", R.string.sound_thunderstorm, assetPath = "sounds/thunderstorm.ogg", defaultVolume = 1.00f),
-    MUFFLED_RAIN("muffled_rain", R.string.sound_muffled_rain, assetPath = "sounds/muffled_rain.ogg", defaultVolume = 0.89f),
-    CAR("car", R.string.sound_car, assetPath = "sounds/car.ogg", defaultVolume = 0.45f),
+    MUFFLED_RAIN("muffled_rain", R.string.sound_muffled_rain, assetPath = "sounds/muffled_rain.ogg", defaultVolume = 0.89f, enclosure = 0.55f),
+    CAR("car", R.string.sound_car, assetPath = "sounds/car.ogg", defaultVolume = 0.45f, enclosure = 1.0f),
     WIPERS("wipers", R.string.sound_wipers, assetPath = "sounds/wipers.ogg", defaultVolume = 0.41f),
     CAMPFIRE("campfire", R.string.sound_campfire, assetPath = "sounds/campfire.ogg", defaultVolume = 1.00f),
     FIREPLACE("fireplace", R.string.sound_fireplace, assetPath = "sounds/fireplace.ogg", defaultVolume = 0.91f),
