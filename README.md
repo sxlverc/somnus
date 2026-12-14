@@ -73,6 +73,10 @@ never from a background service and never during playback. It is an
 unauthenticated GET of this repository's public release list, with a generic
 User-Agent; nothing about the device, the saved mixes or the user is sent.
 
+The check can be turned off in Settings. That setting gates the request
+itself, not just the dialog, so with it off the app makes no network calls at
+all and behaves exactly as it did before `INTERNET` was added.
+
 `REQUEST_INSTALL_PACKAGES` lets the app hand a downloaded APK to Android's
 installer. Somnus never installs anything itself and never updates silently:
 it asks first, and the final confirmation is the system's own dialog.

@@ -26,6 +26,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.somnus.app.BuildConfig
 import dev.somnus.app.R
+import dev.somnus.app.data.SettingsRepository
 import kotlinx.coroutines.launch
 
 /**
@@ -77,6 +78,10 @@ fun UpdatePrompt() {
     val downloading = progress != null
 
     LaunchedEffect(Unit) {
+        // Turning the setting off must mean exactly that: no request at all,
+        // which is the only way to get the app's original offline behaviour
+        // back once INTERNET exists in the manifest.
+        if (!SettingsRepository.get(context).autoCheckUpdates.value) return@LaunchedEffect
         if (!UpdatePrefs.shouldCheck(context)) return@LaunchedEffect
         UpdatePrefs.markChecked(context)
         update = UpdateChecker.check(BuildConfig.VERSION_NAME)

@@ -52,6 +52,7 @@ import dev.somnus.app.data.SavedMix
 fun MixerScreen(
     modifier: Modifier = Modifier,
     playRequest: MutableState<Boolean>? = null,
+    onOpenSettings: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val repository = remember { MixRepository.get(context) }
@@ -83,7 +84,7 @@ fun MixerScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item { Header(mix) }
+            item { Header(mix, onOpenSettings) }
 
             item { SectionLabel(stringResource(R.string.presets)) }
             item {
@@ -156,12 +157,21 @@ fun MixerScreen(
 }
 
 @Composable
-private fun Header(mix: Mix) {
+private fun Header(mix: Mix, onOpenSettings: () -> Unit) {
     Column {
-        Text(
-            stringResource(R.string.app_name),
-            style = MaterialTheme.typography.displaySmall,
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                stringResource(R.string.app_name),
+                style = MaterialTheme.typography.displaySmall,
+            )
+            TextButton(onClick = onOpenSettings) {
+                Text(stringResource(R.string.settings))
+            }
+        }
         val names = mix.layers.map { stringResource(it.sound.labelRes) }
         Text(
             text = if (names.isEmpty()) {
