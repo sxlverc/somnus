@@ -71,3 +71,28 @@ apkanalyzer manifest permissions app/build/outputs/apk/debug/app-debug.apk
 ```
 
 The only permission the APK should declare is `WAKE_LOCK`.
+
+## Release builds
+
+```fish
+./gradlew assembleRelease
+```
+
+Signing credentials live in `keystore.properties` at the project root, which
+is gitignored and `chmod 600`. It points at the keystore itself:
+
+    ~/.android-keystores/somnus-release.jks
+
+**Back that file up somewhere you will still have in five years.** An Android
+signing key cannot be rotated for an app that is already installed: every
+future update has to be signed by the same key, so losing it means anyone
+running Somnus has to uninstall and lose their saved mixes before they can
+install an update. Leaking it is just as permanent, which is why neither the
+keystore nor its password is in git.
+
+Without `keystore.properties` the project still builds; the release APK is
+simply unsigned. Anyone who clones the repository can work on it.
+
+The release build is minified and resource-shrunk with R8. Media3 uses
+reflection in places, so after a dependency bump, check that the release build
+still *plays* rather than only that it compiles.
