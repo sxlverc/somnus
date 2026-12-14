@@ -21,21 +21,35 @@ enum class Sound(
     @param:StringRes val labelRes: Int,
     val noise: NoiseKind? = null,
     val assetPath: String? = null,
+    /**
+     * Where this sound's slider starts when it is switched on.
+     *
+     * Not a cosmetic default. The recordings cannot all be normalised to the
+     * same perceived loudness: thunder measures ~9 dB quieter than rain on an
+     * integrated basis because its peaks already sit at the ceiling, and
+     * flattening that would need a limiter that squashes the thunderclap.
+     * Rather than mangle the audio, the difference is absorbed here, so every
+     * sound is roughly as loud as every other at its default and the sliders
+     * stay useful across their whole travel. Values derive from the measured
+     * loudness of the shipped assets - see scripts/process-sounds.sh.
+     */
+    val defaultVolume: Float = 0.6f,
 ) {
     // Declaration order is the order of the tiles on screen, paired into rows,
     // so related textures sit next to each other. Reordering is safe: mixes are
     // persisted by `id`, never by ordinal.
-    RAIN("rain", R.string.sound_rain, assetPath = "sounds/rain.ogg"),
-    THUNDERSTORM("thunderstorm", R.string.sound_thunderstorm, assetPath = "sounds/thunderstorm.ogg"),
-    MUFFLED_RAIN("muffled_rain", R.string.sound_muffled_rain, assetPath = "sounds/muffled_rain.ogg"),
-    WIPERS("wipers", R.string.sound_wipers, assetPath = "sounds/wipers.ogg"),
-    CAMPFIRE("campfire", R.string.sound_campfire, assetPath = "sounds/campfire.ogg"),
-    FIREPLACE("fireplace", R.string.sound_fireplace, assetPath = "sounds/fireplace.ogg"),
-    RAINFOREST("rainforest", R.string.sound_rainforest, assetPath = "sounds/rainforest.ogg"),
-    WIND("wind", R.string.sound_wind, assetPath = "sounds/wind.ogg"),
-    OCEAN("ocean", R.string.sound_ocean, assetPath = "sounds/ocean.ogg"),
-    STREAM("stream", R.string.sound_stream, assetPath = "sounds/stream.ogg"),
-    CRICKETS("crickets", R.string.sound_crickets, assetPath = "sounds/crickets.ogg"),
+    RAIN("rain", R.string.sound_rain, assetPath = "sounds/rain.ogg", defaultVolume = 0.78f),
+    THUNDERSTORM("thunderstorm", R.string.sound_thunderstorm, assetPath = "sounds/thunderstorm.ogg", defaultVolume = 1.00f),
+    MUFFLED_RAIN("muffled_rain", R.string.sound_muffled_rain, assetPath = "sounds/muffled_rain.ogg", defaultVolume = 0.89f),
+    CAR("car", R.string.sound_car, assetPath = "sounds/car.ogg", defaultVolume = 0.45f),
+    WIPERS("wipers", R.string.sound_wipers, assetPath = "sounds/wipers.ogg", defaultVolume = 0.41f),
+    CAMPFIRE("campfire", R.string.sound_campfire, assetPath = "sounds/campfire.ogg", defaultVolume = 1.00f),
+    FIREPLACE("fireplace", R.string.sound_fireplace, assetPath = "sounds/fireplace.ogg", defaultVolume = 0.91f),
+    RAINFOREST("rainforest", R.string.sound_rainforest, assetPath = "sounds/rainforest.ogg", defaultVolume = 0.92f),
+    WIND("wind", R.string.sound_wind, assetPath = "sounds/wind.ogg", defaultVolume = 0.60f),
+    OCEAN("ocean", R.string.sound_ocean, assetPath = "sounds/ocean.ogg", defaultVolume = 0.44f),
+    STREAM("stream", R.string.sound_stream, assetPath = "sounds/stream.ogg", defaultVolume = 0.53f),
+    CRICKETS("crickets", R.string.sound_crickets, assetPath = "sounds/crickets.ogg", defaultVolume = 0.39f),
     BROWN_NOISE("brown_noise", R.string.sound_brown_noise, noise = NoiseKind.BROWN),
     PINK_NOISE("pink_noise", R.string.sound_pink_noise, noise = NoiseKind.PINK),
     ;
@@ -63,7 +77,7 @@ fun availableSounds(context: Context): Set<Sound> {
 }
 
 /** One sound in a mix, with its own level. */
-data class Layer(val sound: Sound, val volume: Float = 0.6f)
+data class Layer(val sound: Sound, val volume: Float = sound.defaultVolume)
 
 /** A set of layers played together, e.g. rain + campfire. */
 data class Mix(val layers: List<Layer> = emptyList()) {

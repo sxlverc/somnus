@@ -11,13 +11,18 @@ substantially from the originals linked below.
 
 | Sound | Recording | By | Source | Original |
 |---|---|---|---|---|
-| `campfire` *(not shipped)* | [campfire.wav](https://freesound.org/people/Spandau/sounds/40699) | Spandau | Freesound | 236s, preview encode |
-| `fireplace` *(not shipped)* | [Aachen_Burning Fireplace Crackling Fire Sounds.wav](https://freesound.org/people/visionear/sounds/501417) | visionear | Freesound | 714s, preview encode |
-| `ocean` *(not shipped)* | [Gentle Ocean Waves Mix (2018)](https://freesound.org/people/esh9419/sounds/417797) | esh9419 | Freesound | 720s, preview encode |
-| `rain` | [Steady rain on my deck](https://freesound.org/people/reg7783/sounds/723101) | reg7783 | Freesound | 482s, preview encode |
-| `rainforest` *(not shipped)* | [Amazon Forest](https://freesound.org/people/jonasrocha/sounds/159583) | jonasrocha | Freesound | 699s, preview encode |
-| `thunderstorm` | [Distant thunder and rain in Warren 8-3-22 8pm..wav](https://freesound.org/people/Ambient-X/sounds/646450) | Ambient-X | Freesound | 709s, preview encode |
-| `wind` *(not shipped)* | [AE0027 Wind howling through cracks in a window 07-27-2009.flac](https://freesound.org/people/audible-edge/sounds/76454) | audible-edge | Freesound | 480s, preview encode |
+| `campfire` | [Campfire 02](https://freesound.org/people/HECKFRICKER/sounds/729396/) | HECKFRICKER | Freesound (original) | 268s, 44.1 kHz / 16-bit / 2 ch WAV |
+| `car` | [Driving in rainstorm, interior](https://freesound.org/people/AugustSandberg/sounds/335483/) | AugustSandberg | Freesound (original) | 192s, 48.0 kHz / 24-bit / 2 ch WAV |
+| `crickets` | [crickets.wav](https://freesound.org/people/ES335-001/sounds/440574/) | ES335-001 | Freesound (original) | 258s, 44.1 kHz / 24-bit / 2 ch WAV |
+| `fireplace` | [Aachen_Burning Fireplace Crackling Fire Sounds.wav](https://freesound.org/people/visionear/sounds/501417/) | visionear | Freesound (original) | 714s, 48.0 kHz / 24-bit / 2 ch WAV |
+| `muffled_rain` | [rain drops on tent recorded from inside +big great thunder clap and roll.flac](https://freesound.org/people/kyles/sounds/452515/) | kyles | Freesound (original) | 547s, 48.0 kHz / 24-bit / 2 ch FLAC |
+| `ocean` | [Rolling Ocean Waves – Long Relaxing Swells](https://freesound.org/people/bassimat/sounds/867643/) | bassimat | Freesound (original) | 300s, 48.0 kHz / 24-bit / 2 ch WAV |
+| `rain` | [Steady rain on my deck](https://freesound.org/people/reg7783/sounds/723101/) | reg7783 | Freesound (original) | 482s, 48.0 kHz / 24-bit / 2 ch WAV |
+| `rainforest` | [Jungle Night Ambience Southern Thailand](https://freesound.org/people/Skjor1/sounds/386474/) | Skjor1 | Freesound (original) | 292s, 48.0 kHz / 24-bit / 2 ch WAV |
+| `stream` | [200620 Brook, Stream, flowing water, close, gentle, Mineral Springs Rd, Hamilton, 3pm.flac](https://freesound.org/people/TRP/sounds/567730/) | TRP | Freesound (original) | 241s, 48.0 kHz / 24-bit / 2 ch FLAC |
+| `thunderstorm` | [Dry storm thunders](https://freesound.org/people/fran_marenco/sounds/796529/) | fran_marenco | Freesound (original) | 229s, 48.0 kHz / 24-bit / 2 ch WAV |
+| `wind` | [young trees creaking in the wind](https://freesound.org/people/Garuda1982/sounds/624737/) | Garuda1982 | Freesound (original) | 400s, 48.0 kHz / 16-bit / 2 ch WAV |
+| `wipers` | [Windscreen wipers.wav](https://freesound.org/people/lyndseymel/sounds/241369/) | lyndseymel | Freesound (original) | 41s, 44.1 kHz / 16-bit / 2 ch WAV |
 
 ## Generated sounds
 

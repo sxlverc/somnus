@@ -15,11 +15,20 @@
 #    uncorrelated noise, so two linear fades summing to 1.0 in amplitude would
 #    dip ~3 dB in the middle of every wrap. qsin keeps perceived level flat.
 #
-# 2. LOUDNESS MATCHING. Every sound is normalised to the same integrated
-#    loudness so that two layers at the same slider position actually sound
-#    equally loud. loudnorm runs in two passes with linear=true, which applies
-#    one constant gain over the whole file - a single-pass or dynamic loudnorm
-#    would ride the gain up and down and wreck the cross-fade seam.
+# 2. LOUDNESS MATCHING, PEAK-CLAMPED. Sounds are normalised toward a common
+#    integrated loudness so two layers at the same slider position sound
+#    equally loud. The gain is computed once and applied as a constant, because
+#    any dynamic gain would ride up and down and wreck the cross-fade seam.
+#
+#    The clamp matters. Thunder measures -30.9 LUFS integrated but already
+#    peaks at -2.1 dBTP: a 29 dB crest factor. Pushing it to -20 LUFS would
+#    need +10.9 dB and drive peaks to +8.8 dBTP. ffmpeg's loudnorm silently
+#    abandons linear mode in that situation and compresses instead, which both
+#    squashes the drama out of a thunderclap and breaks the seam. So the gain
+#    is min(loudness headroom, peak headroom): sounds reach the common target
+#    when they can, and otherwise sit as loud as they can without clipping.
+#    Thunder ending up quieter on average than rain is correct - that is what
+#    thunder is.
 #
 # 3. ENCODING. Opus in Ogg at 48 kHz, which is Opus's native rate and the rate
 #    Somnus's generated noise already runs at, so the audio path never
@@ -39,8 +48,12 @@ trap 'rm -rf "$TMP"' EXIT
 # Loudness target. -20 LUFS leaves plenty of headroom under the app's own
 # volume control while staying well above the noise floor of a quiet bedroom.
 TARGET_I=-20
-TARGET_TP=-2.0
-TARGET_LRA=11
+# -6 dBTP, not the -1 or -2 a single-track master would use. Somnus plays
+# several of these at once and Android sums them in the mixer, so the headroom
+# that matters is the headroom left for the SUM. Four uncorrelated ambient
+# layers add about 6 dB of RMS, which this absorbs without the output stage
+# clipping. The cost is absolute level, which the device volume makes back.
+TARGET_TP=-6.0
 # Broadband noise (rain, hiss, crackle) is the worst case for any codec: there
 # is no tonal structure to model, so bits go straight into the noise floor.
 # Measured on these sources, Opus holds full bandwidth right down to 80k, so
@@ -57,30 +70,47 @@ BITRATE=160k
 # headphones while removing what is purely rumble. Two poles stacked = 24 dB/oct.
 RUMBLE="highpass=f=30:poles=2,highpass=f=30:poles=2"
 
-# id | start offset (s) | loop length (s) | crossfade (s)
+# id | start (s) | loop (s) | crossfade (s) | peak percentile
 #
 # Offsets skip recorder handling at the top of a take. Loop lengths are chosen
 # per sound: steady textures can be short because the ear cannot latch onto
-# them, while sparse events (thunder, a cracking log) need a long loop or the
-# listener starts anticipating them.
+# them, while sparse events need a long loop or the listener starts
+# anticipating them.
+#
+# The peak percentile decides what counts as "the loudest part" when setting
+# gain. 100 means the single loudest sample, which is right when the loud
+# moments ARE the content - a thunderclap must stay a thunderclap.
+#
+# It is wrong when a handful of rare transients buries everything else.
+# Measured on the fireplace recording: median 1-second peak -37.2 dBFS, but
+# maximum -2.4 dBFS. Letting that one pop set the gain left the whole file
+# ~35 dB too quiet. At 99 the gain is set by the body of the sound and the
+# rare overs are caught by the limiter instead - which also stops them
+# startling someone who is already half asleep.
 CONFIG="
-rain          20 240 10
-thunderstorm  30 360 12
-muffled_rain  20 270 12
-wipers        10 180  8
-campfire      10 240 10
-fireplace     30 300 12
-rainforest    10 240 10
-wind          20 300 12
-ocean         10 240 12
-stream        10 180 10
-crickets      10 180 10
+rain          20 240 10 100
+thunderstorm   5 200 12 100
+muffled_rain 150 270 12  95
+car          105  48  6 100
+wipers         2  34  3 100
+campfire      10 240 10  99
+fireplace     30 300 12  95
+rainforest    10 240 10 100
+wind          20 300 12 100
+ocean         10 240 12 100
+stream        10 180 10 100
+crickets      10 180 10 100
 "
 
 process() {
-  local id=$1 start=$2 loop=$3 xf=$4
-  local src
-  src=$(ls "$RAW/$id".{wav,flac,ogg,mp3,aiff} 2>/dev/null | head -1 || true)
+  local id=$1 start=$2 loop=$3 xf=$4 pct=${5:-100}
+  # Preference order matters: a leftover low-quality preview must never beat an
+  # original. `ls` with a brace expansion would not do this, because it sorts
+  # its output alphabetically and .mp3 sorts before .wav.
+  local src=""
+  for ext in wav flac aiff aif ogg opus m4a mp3; do
+    if [[ -f "$RAW/$id.$ext" ]]; then src="$RAW/$id.$ext"; break; fi
+  done
   if [[ -z "$src" ]]; then
     echo "  $id: no source in $RAW, skipping"
     return
@@ -95,28 +125,52 @@ process() {
   fi
 
   # Pass 1: measure the exact window we are going to keep.
-  local m
   # loudnorm prints its measurement JSON at info level, so -v error would
   # silently yield nothing to parse.
+  local m
   m=$(ffmpeg -nostdin -hide_banner -nostats -v info -ss "$start" -t "$window" -i "$src" \
-        -af "$RUMBLE,loudnorm=I=$TARGET_I:TP=$TARGET_TP:LRA=$TARGET_LRA:print_format=json" \
+        -af "$RUMBLE,loudnorm=I=$TARGET_I:TP=$TARGET_TP:print_format=json" \
         -f null - 2>&1 | sed -n '/^{/,/^}/p')
-  local mi mtp mlra mthresh
-  mi=$(echo "$m"      | grep input_i      | cut -d'"' -f4 || true)
-  mtp=$(echo "$m"     | grep input_tp     | cut -d'"' -f4 || true)
-  mlra=$(echo "$m"    | grep input_lra    | cut -d'"' -f4 || true)
-  mthresh=$(echo "$m" | grep input_thresh | cut -d'"' -f4 || true)
-  if [[ -z "$mi" ]]; then
+  local mi mtp
+  mi=$(echo "$m"  | grep input_i  | cut -d'"' -f4 || true)
+  mtp=$(echo "$m" | grep input_tp | cut -d'"' -f4 || true)
+  if [[ -z "$mi" || -z "$mtp" ]]; then
     echo "  $id: loudness measurement failed, skipping"
     return
   fi
 
-  # Pass 2: constant-gain normalise, then fold the tail into the head.
+  # Reference peak: either the single loudest sample, or the level the sound
+  # spends 99% of its time under. astats reports per-window sample peaks.
+  local peakref
+  if [[ "$pct" == "100" ]]; then
+    peakref="$mtp"
+  else
+    peakref=$(ffmpeg -nostdin -hide_banner -nostats -v info -ss "$start" -t "$window" -i "$src" \
+      -af "$RUMBLE,astats=metadata=1:reset=1,ametadata=print:key=lavfi.astats.Overall.Peak_level" \
+      -f null - 2>&1 | grep -oE '=-?[0-9.]+$' | tr -d '=' | sort -n \
+      | awk -v p="$pct" '{a[NR]=$1} END{ i=int(NR*p/100); if(i<1)i=1; printf "%.2f", a[i] }')
+    [[ -z "$peakref" ]] && peakref="$mtp"
+  fi
+
+  # gain = min(how far below the loudness target, how far below the peak
+  # ceiling). Whichever runs out first decides.
+  local gain limiter
+  gain=$(awk -v i="$mi" -v tp="$peakref" -v ti="$TARGET_I" -v ttp="$TARGET_TP" \
+    'BEGIN{ g = ti - i; h = ttp - tp; printf "%.2f", (g < h ? g : h) }')
+  limiter=$(awk -v i="$mi" -v tp="$peakref" -v ti="$TARGET_I" -v ttp="$TARGET_TP" \
+    'BEGIN{ print ((ti - i) < (ttp - tp)) ? "loudness" : "peak" }')
+
+  # Hard ceiling after the gain. A no-op when the gain came off the absolute
+  # peak; the safety net when it came off a percentile.
+  local ceil
+  ceil=$(awk -v t="$TARGET_TP" 'BEGIN{ printf "%.6f", 10 ^ (t / 20) }')
+
+  # Pass 2: apply that one constant gain, then fold the tail into the head.
   ffmpeg -nostdin -v error -y -ss "$start" -t "$window" -i "$src" -filter_complex "
     [0:a]aformat=sample_fmts=fltp:channel_layouts=stereo,
          $RUMBLE,
-         loudnorm=I=$TARGET_I:TP=$TARGET_TP:LRA=$TARGET_LRA:linear=true:\
-measured_I=$mi:measured_TP=$mtp:measured_LRA=$mlra:measured_thresh=$mthresh,
+         volume=${gain}dB,
+         alimiter=limit=${ceil}:attack=5:release=60:level=disabled,
          aresample=48000,asplit=3[h][b][t];
     [h]atrim=0:$xf,asetpts=N/SR/TB,afade=t=in:st=0:d=$xf:curve=qsin[head];
     [b]atrim=$xf:$loop,asetpts=N/SR/TB[body];
@@ -129,8 +183,8 @@ measured_I=$mi:measured_TP=$mtp:measured_LRA=$mlra:measured_thresh=$mthresh,
   local outdur outsize
   outdur=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$OUT/$id.ogg")
   outsize=$(( $(stat -c%s "$OUT/$id.ogg") / 1024 ))
-  printf "  %-13s %6.1fs  %5d KiB  (src %.0fs, in %s LUFS -> %s)\n" \
-    "$id" "$outdur" "$outsize" "$dur" "$mi" "$TARGET_I"
+  printf "  %-13s %6.1fs %5d KiB  in %7s LUFS  peak(p%s) %7s  gain %+6s dB (%s)\n" \
+    "$id" "$outdur" "$outsize" "$mi" "$pct" "$peakref" "$gain" "$limiter"
 
   if [[ "${VERIFY:-0}" == "1" ]]; then
     # Render the wrap point: the last 2s followed by the first 2s. A click or
@@ -144,10 +198,10 @@ measured_I=$mi:measured_TP=$mtp:measured_LRA=$mlra:measured_thresh=$mthresh,
 }
 
 echo "Processing into $OUT"
-echo "$CONFIG" | while read -r id start loop xf; do
+echo "$CONFIG" | while read -r id start loop xf pct; do
   [[ -z "$id" ]] && continue
   if [[ $# -gt 0 ]] && ! printf '%s\n' "$@" | grep -qx "$id"; then continue; fi
-  process "$id" "$start" "$loop" "$xf"
+  process "$id" "$start" "$loop" "$xf" "$pct"
 done
 
 echo

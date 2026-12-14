@@ -68,9 +68,9 @@ val PRESETS: List<Preset> = listOf(
         R.string.preset_night_drive,
         Mix(
             listOf(
-                Layer(Sound.WIPERS, 0.70f),
-                Layer(Sound.MUFFLED_RAIN, 0.30f),
-                Layer(Sound.THUNDERSTORM, 0.15f),
+                Layer(Sound.CAR, 0.70f),
+                Layer(Sound.WIPERS, 0.45f),
+                Layer(Sound.THUNDERSTORM, 0.60f),
             ),
         ),
     ),

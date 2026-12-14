@@ -9,7 +9,8 @@
     <string name="sound_rain">Rain</string>
     <string name="sound_thunderstorm">Thunderstorm</string>
     <string name="sound_muffled_rain">Muffled rain</string>
-    <string name="sound_wipers">Car &amp; wipers</string>
+    <string name="sound_car">In the car</string>
+    <string name="sound_wipers">Wipers</string>
     <string name="sound_campfire">Campfire</string>
     <string name="sound_fireplace">Fireplace</string>
     <string name="sound_rainforest">Rainforest</string>
