@@ -3,18 +3,23 @@ package dev.somnus.app.service
 import android.app.PendingIntent
 import android.content.Intent
 import android.os.PowerManager
+import android.os.SystemClock
 import androidx.media3.common.Player
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import dev.somnus.app.MainActivity
 import dev.somnus.app.audio.MixPlayer
 import dev.somnus.app.data.MixRepository
+import dev.somnus.app.data.SleepTimer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
+import kotlin.math.pow
 
 /**
  * The foreground service that keeps a mix playing with the screen off.
@@ -72,6 +77,50 @@ class PlaybackService : MediaSessionService() {
                 mixPlayer.setMix(mix)
             }
         }
+
+        scope.launch { runSleepTimer(mixPlayer) }
+    }
+
+    /**
+     * Fade the mix out over the end of the sleep timer, then stop it.
+     *
+     * collectLatest, so changing or cancelling the timer abandons a fade that
+     * is already under way and restores full volume.
+     *
+     * No AlarmManager. The service holds a partial wakelock for as long as
+     * sound is actually coming out, so the CPU is already awake and an
+     * ordinary delay fires on time; adding an alarm would wake the device
+     * more than playback needs, which is the one thing this app must not do.
+     */
+    private suspend fun runSleepTimer(mixPlayer: MixPlayer) {
+        SleepTimer.deadline.collectLatest { deadline ->
+            // Covers both "no timer" and "timer just cancelled mid-fade".
+            mixPlayer.fadeScale = 1f
+            if (deadline == null) return@collectLatest
+
+            val fadeMs = SleepTimer.fadeMsFor(SleepTimer.totalMs.value)
+            val untilFade = (deadline - fadeMs) - SystemClock.elapsedRealtime()
+            // One wakeup for the whole quiet stretch, then one per fade step.
+            if (untilFade > 0) delay(untilFade)
+
+            while (true) {
+                val left = deadline - SystemClock.elapsedRealtime()
+                if (left <= 0) break
+                val fraction = (left.toFloat() / fadeMs).coerceIn(0f, 1f)
+                // Fade at a constant rate in dB, not in amplitude. A linear
+                // amplitude ramp holds its level for most of its length and
+                // then drops away in the last few seconds, which is noticeable
+                // precisely when someone is on the edge of sleep.
+                mixPlayer.fadeScale = 10f.pow(-(1f - fraction) * FADE_DEPTH_DB / 20f)
+                delay(FADE_STEP_MS)
+            }
+
+            mixPlayer.fadeScale = 0f
+            // Stop before clearing the timer: cancelling re-enters this
+            // collector, which would restore full volume on a live mix.
+            mixPlayer.stop()
+            SleepTimer.cancel()
+        }
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
@@ -119,5 +168,15 @@ class PlaybackService : MediaSessionService() {
 
     private companion object {
         const val WAKE_LOCK_TAG = "Somnus::playback"
+
+        /** How far down the fade travels before the mix is cut. */
+        const val FADE_DEPTH_DB = 50f
+
+        /**
+         * 500 ms between fade steps. Over a three-minute fade that is about
+         * 0.14 dB per step - far below audibility - while keeping the number
+         * of wakeups in the hundreds rather than the tens of thousands.
+         */
+        const val FADE_STEP_MS = 500L
     }
 }

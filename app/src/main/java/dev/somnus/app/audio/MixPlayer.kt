@@ -66,6 +66,21 @@ class MixPlayer(
     private var masterVolume = 1f
     private var released = false
 
+    /**
+     * Sleep-timer fade, multiplied on top of the user's master volume.
+     *
+     * Kept separate from [masterVolume] on purpose: folding the fade into it
+     * would leave the master slider sitting at zero once the timer had run,
+     * and the next night would start silent with no obvious cause. This is
+     * also not reported as the player's volume, because it is the app fading
+     * itself out, not the user turning anything down.
+     */
+    var fadeScale: Float = 1f
+        set(value) {
+            field = value.coerceIn(0f, 1f)
+            applyVolumes()
+        }
+
     /** Set while focus is lost transiently, so we know whether to resume. */
     private var suppressedByFocusLoss = false
 
@@ -296,7 +311,7 @@ class MixPlayer(
     }
 
     private fun applyVolumes() {
-        layers.values.forEach { it.player.volume = it.volume * masterVolume }
+        layers.values.forEach { it.player.volume = it.volume * masterVolume * fadeScale }
     }
 
     /**

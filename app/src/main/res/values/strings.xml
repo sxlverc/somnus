@@ -45,5 +45,12 @@
     <string name="cancel">Cancel</string>
     <string name="delete">Delete</string>
     <string name="master_volume">Volume</string>
+
+    <!-- Sleep timer -->
+    <string name="sleep_timer">Sleep timer</string>
+    <string name="sleep_timer_off">Off</string>
+    <string name="sleep_timer_minutes_fmt">%1$d minutes</string>
+    <string name="sleep_timer_custom">Custom (minutes)</string>
+    <string name="sleep_timer_set">Set</string>
     <string name="sounds">Sounds</string>
 </resources>

@@ -242,6 +242,7 @@ private fun BottomControls(
             .background(MaterialTheme.colorScheme.surface)
             .padding(horizontal = 20.dp, vertical = 12.dp),
     ) {
+        SleepTimerControl()
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 stringResource(R.string.master_volume),
