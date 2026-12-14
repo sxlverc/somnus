@@ -36,12 +36,15 @@ android {
         applicationId = "dev.somnus.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
     }
 
     buildFeatures {
         compose = true
+        // The updater compares the running version against the latest
+        // release, which means it has to know its own version.
+        buildConfig = true
     }
 
     compileOptions {
