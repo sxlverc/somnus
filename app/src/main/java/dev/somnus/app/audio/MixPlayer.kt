@@ -204,6 +204,7 @@ class MixPlayer(
     private fun syncLayers() {
         if (released) return
         val wanted = mix.layers.associateBy { it.sound }
+        android.util.Log.d(TAG, "syncLayers: wanted=${wanted.keys.map { it.id }} have=${layers.keys.map { it.id }}")
 
         layers.keys.toList()
             .filter { it !in wanted }
@@ -230,10 +231,29 @@ class MixPlayer(
             ?: android.net.Uri.parse("asset:///${sound.assetPath}")
 
         val player = ExoPlayer.Builder(context)
-            .setLoadControl(AMBIENT_LOAD_CONTROL)
+            .setLoadControl(ambientLoadControl())
             .setMediaSourceFactory(ProgressiveMediaSource.Factory(dataSourceFactory))
             .build()
             .apply {
+                // A child player that fails would otherwise just go quiet: the
+                // facade would still report the mix as playing. Log it and drop
+                // the layer so the UI and the sound agree.
+                addListener(object : Player.Listener {
+                    override fun onPlayerError(error: PlaybackException) {
+                        android.util.Log.e(
+                            TAG,
+                            "Layer ${sound.id} failed: ${error.errorCodeName}",
+                            error,
+                        )
+                    }
+
+                    override fun onPlaybackStateChanged(playbackState: Int) {
+                        android.util.Log.d(
+                            TAG,
+                            "Layer ${sound.id} state=$playbackState",
+                        )
+                    }
+                })
                 // handleAudioFocus = false: MixPlayer owns the one focus
                 // request for the whole mix. See the class doc.
                 setAudioAttributes(audioAttributes, /* handleAudioFocus = */ false)
@@ -253,6 +273,7 @@ class MixPlayer(
 
     private fun startAll() {
         if (layers.isEmpty()) return
+        android.util.Log.d(TAG, "startAll: ${layers.keys.map { it.id }}")
         layers.values.forEach { it.player.playWhenReady = true }
         if (playbackStartedAt == C.TIME_UNSET) {
             playbackStartedAt = android.os.SystemClock.elapsedRealtime()
@@ -300,6 +321,7 @@ class MixPlayer(
     }
 
     private companion object {
+        const val TAG = "SomnusMix"
         const val MIX_MEDIA_ID = "somnus:mix"
         val MIX_UID = Any()
 
@@ -325,7 +347,7 @@ class MixPlayer(
          * modest while still batching work into infrequent CPU bursts, which
          * is what matters for overnight battery.
          */
-        val AMBIENT_LOAD_CONTROL = DefaultLoadControl.Builder()
+        fun ambientLoadControl(): DefaultLoadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMs(
                 /* minBufferMs = */ 15_000,
                 /* maxBufferMs = */ 20_000,

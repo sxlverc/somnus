@@ -6,6 +6,14 @@
     <string name="app_tagline">sleep sounds</string>
 
     <!-- Sound names -->
+    <string name="sound_rain">Rain</string>
+    <string name="sound_thunderstorm">Thunderstorm</string>
+    <string name="sound_campfire">Campfire</string>
+    <string name="sound_rainforest">Rainforest</string>
+    <string name="sound_wind">Wind</string>
+    <string name="sound_ocean">Ocean waves</string>
+    <string name="sound_stream">Stream</string>
+    <string name="sound_crickets">Crickets</string>
     <string name="sound_brown_noise">Brown noise</string>
     <string name="sound_pink_noise">Pink noise</string>
 
@@ -13,4 +21,23 @@
     <string name="play">Play</string>
     <string name="pause">Pause</string>
     <string name="notification_channel_playback">Playback</string>
+    <string name="nothing_selected">Nothing selected</string>
+    <string name="not_yet_available">Recording not added yet</string>
+
+    <!-- Presets -->
+    <string name="presets">Presets</string>
+    <string name="preset_rainforest">Rainforest</string>
+    <string name="preset_campfire">Campfire</string>
+    <string name="preset_cozy_storm">Cozy storm</string>
+    <string name="preset_seaside">Seaside</string>
+
+    <!-- Mixes -->
+    <string name="my_mixes">My mixes</string>
+    <string name="save_mix">Save mix</string>
+    <string name="save_mix_title">Name this mix</string>
+    <string name="save">Save</string>
+    <string name="cancel">Cancel</string>
+    <string name="delete">Delete</string>
+    <string name="master_volume">Volume</string>
+    <string name="sounds">Sounds</string>
 </resources>

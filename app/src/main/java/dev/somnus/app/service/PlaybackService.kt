@@ -7,23 +7,35 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import dev.somnus.app.MainActivity
-import dev.somnus.app.audio.Layer
-import dev.somnus.app.audio.Mix
 import dev.somnus.app.audio.MixPlayer
-import dev.somnus.app.audio.Sound
+import dev.somnus.app.data.MixRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
 
 /**
  * The foreground service that keeps a mix playing with the screen off.
  *
  * Media3 supplies the notification and lock-screen controls from the
- * [MediaSession]; what this class adds is the wakelock discipline and the
- * decision to keep playing when the app is swiped away.
+ * [MediaSession]; what this class adds is the wakelock discipline, the
+ * decision to keep playing when the app is swiped away, and the bridge from
+ * [MixRepository] to the player.
+ *
+ * The mixer UI never talks to the player directly. It edits the repository,
+ * and this collector applies the result. That avoids inventing custom
+ * MediaSession commands for "change layer volume", and it means the mix the
+ * user sees and the mix that is playing cannot drift apart.
  */
 class PlaybackService : MediaSessionService() {
 
     private var session: MediaSession? = null
     private var player: MixPlayer? = null
     private var wakeLock: PowerManager.WakeLock? = null
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     /**
      * Exactly one partial wakelock for the whole mix, held only while sound is
@@ -41,11 +53,6 @@ class PlaybackService : MediaSessionService() {
 
         val mixPlayer = MixPlayer(this).also { player = it }
         mixPlayer.addListener(wakeLockListener)
-
-        // Phase 3 starts with a single generated layer so playback can be
-        // tested before any recording exists. Phase 4 replaces this with the
-        // last mix restored from DataStore.
-        mixPlayer.setMix(Mix(listOf(Layer(Sound.BROWN_NOISE, volume = 0.6f))))
         mixPlayer.prepare()
 
         wakeLock = getSystemService(PowerManager::class.java)
@@ -55,6 +62,16 @@ class PlaybackService : MediaSessionService() {
         session = MediaSession.Builder(this, mixPlayer)
             .setSessionActivity(openAppIntent())
             .build()
+
+        val repository = MixRepository.get(this)
+        scope.launch {
+            combine(repository.currentMix, repository.masterVolume) { mix, volume ->
+                mix to volume
+            }.collect { (mix, volume) ->
+                mixPlayer.volume = volume
+                mixPlayer.setMix(mix)
+            }
+        }
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
@@ -72,6 +89,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        scope.cancel()
         releaseWakeLock()
         session?.run {
             player.removeListener(wakeLockListener)
