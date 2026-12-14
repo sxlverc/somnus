@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import dev.somnus.app.audio.Effects
 import dev.somnus.app.audio.Layer
 import dev.somnus.app.audio.Mix
 import dev.somnus.app.audio.Sound
@@ -64,6 +65,9 @@ class MixRepository private constructor(private val appContext: Context) {
     private val _masterVolume = MutableStateFlow(1f)
     val masterVolume: StateFlow<Float> = _masterVolume.asStateFlow()
 
+    private val _effects = MutableStateFlow(Effects.NONE)
+    val effects: StateFlow<Effects> = _effects.asStateFlow()
+
     private val _savedMixes = MutableStateFlow<List<SavedMix>>(emptyList())
     val savedMixes: StateFlow<List<SavedMix>> = _savedMixes.asStateFlow()
 
@@ -84,6 +88,10 @@ class MixRepository private constructor(private val appContext: Context) {
                 ?.let { _currentMix.value = it.toMix() }
         }
         prefs[KEY_MASTER_VOLUME]?.let { _masterVolume.value = it.coerceIn(0f, 1f) }
+        prefs[KEY_EFFECTS]?.let { stored ->
+            runCatching { json.decodeFromString<Effects>(stored) }
+                .onSuccess { _effects.value = it.coerced() }
+        }
         prefs[KEY_SAVED_MIXES]?.let { stored ->
             runCatching { json.decodeFromString<SavedMixesDto>(stored) }
                 .getOrNull()
@@ -114,6 +122,15 @@ class MixRepository private constructor(private val appContext: Context) {
             },
         )
         persistCurrent()
+    }
+
+    fun setEffects(effects: Effects) {
+        val clamped = effects.coerced()
+        if (clamped == _effects.value) return
+        _effects.value = clamped
+        scope.launch {
+            appContext.dataStore.edit { it[KEY_EFFECTS] = json.encodeToString(clamped) }
+        }
     }
 
     fun setMasterVolume(volume: Float) {
@@ -163,6 +180,7 @@ class MixRepository private constructor(private val appContext: Context) {
         private val KEY_CURRENT_MIX = stringPreferencesKey("current_mix")
         private val KEY_SAVED_MIXES = stringPreferencesKey("saved_mixes")
         private val KEY_MASTER_VOLUME = floatPreferencesKey("master_volume")
+        private val KEY_EFFECTS = stringPreferencesKey("effects")
 
         @Volatile
         private var instance: MixRepository? = null

@@ -89,6 +89,20 @@ class MixPlayer(
      * also not reported as the player's volume, because it is the app fading
      * itself out, not the user turning anything down.
      */
+    /**
+     * Mix-wide processing. Not a layer, so it survives sounds coming and
+     * going: being in a tent does not stop being true because the fire was
+     * switched off.
+     */
+    var effects: Effects = Effects.NONE
+        set(value) {
+            val clamped = value.coerced()
+            if (clamped == field) return
+            field = clamped
+            applyMuffle()
+            applyVolumes()
+        }
+
     var fadeScale: Float = 1f
         set(value) {
             field = value.coerceIn(0f, 1f)
@@ -328,20 +342,32 @@ class MixPlayer(
     }
 
     private fun applyVolumes() {
-        layers.values.forEach { it.player.volume = it.volume * masterVolume * fadeScale }
+        // Distance drops the level as well as darkening the sound; the two
+        // together are what separates "far away" from "turned down".
+        val distanceGain = 1f - effects.distance * DISTANCE_ATTENUATION
+        layers.values.forEach {
+            it.player.volume = it.volume * masterVolume * fadeScale * distanceGain
+        }
     }
 
     /**
-     * Put every ordinary layer behind whichever enclosing sound is loudest.
+     * Put every ordinary layer behind whichever enclosure is strongest.
      *
-     * Several enclosing sounds can be on at once; you cannot be in two places,
-     * so the strongest wins rather than the amounts adding up.
+     * Three things can close the sound in: an enclosing sound such as the
+     * car, the enclosure slider, and distance, which puts the mix through a
+     * wall as well as moving it away. You cannot be in two places, so the
+     * strongest wins rather than the amounts adding up.
+     *
+     * Enclosing sounds stay exempt. The car's engine is the place you are
+     * in, not something heard through its windows, so muffling it would be
+     * muffling the room from inside the room.
      */
     private fun applyMuffle() {
-        val amount = layers.values
+        val fromSounds = layers.values
             .filter { it.sound.enclosure > 0f }
             .maxOfOrNull { it.sound.enclosure * it.volume }
             ?: 0f
+        val amount = maxOf(fromSounds, effects.enclosure, effects.distance * DISTANCE_MUFFLE)
         layers.values.forEach { layer ->
             layer.muffle.setAmount(if (layer.sound.enclosure > 0f) 0f else amount)
         }
@@ -459,6 +485,25 @@ class MixPlayer(
 
         /** Resolution of the rise from silence; its length is a setting. */
         const val FADE_STEP_MS = 50L
+
+        /**
+         * How much of the enclosure filter full distance brings with it.
+         *
+         * Not the whole way: something in the next room is dulled, but it is
+         * not as closed-in as being inside a car, and taking distance all the
+         * way to the enclosed extreme leaves no room to be both.
+         */
+        const val DISTANCE_MUFFLE = 0.7f
+
+        /**
+         * How far full distance drops the level, as a fraction.
+         *
+         * Stops short of silence: distance should move the mix to the edge of
+         * the room, not out of the building. Past about this much the level
+         * alone decides whether you can hear anything, which makes the
+         * control useless at its own top end.
+         */
+        const val DISTANCE_ATTENUATION = 0.65f
 
         /** How far below full volume the fade starts; see beginFadeIn. */
         const val FADE_DEPTH_DB = 50f
