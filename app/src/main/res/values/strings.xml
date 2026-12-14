@@ -54,6 +54,13 @@
     <string name="sleep_timer_set">Set</string>
     <string name="sounds">Sounds</string>
 
+    <!-- Updates -->
+    <string name="update_available">Somnus %1$s is available</string>
+    <string name="update_install">Update</string>
+    <string name="update_downloading">Downloading…</string>
+    <string name="update_later">Not now</string>
+    <string name="update_failed">Download failed. Try again later.</string>
+
     <!-- Launcher shortcut -->
     <string name="shortcut_play_short">Play</string>
     <string name="shortcut_play_long">Play last mix</string>

@@ -62,15 +62,34 @@ scrcpy
 
 ## Privacy
 
-The app declares no `INTERNET` permission. Media3 contributes
-`ACCESS_NETWORK_STATE`, which is stripped in `AndroidManifest.xml` via
-`tools:node="remove"`. Verify after any dependency change:
+No accounts, no ads, no analytics, no tracking. Playback is entirely offline:
+every sound is either a bundled asset or generated on the device, and nothing
+is contacted to make sound. With the phone in flight mode the app behaves
+exactly as it does online.
+
+`INTERNET` exists for one thing only, the update check in
+`dev.somnus.app.update`. It runs when the app is opened, at most once a day,
+never from a background service and never during playback. It is an
+unauthenticated GET of this repository's public release list, with a generic
+User-Agent; nothing about the device, the saved mixes or the user is sent.
+
+`REQUEST_INSTALL_PACKAGES` lets the app hand a downloaded APK to Android's
+installer. Somnus never installs anything itself and never updates silently:
+it asks first, and the final confirmation is the system's own dialog.
+
+Media3 contributes `ACCESS_NETWORK_STATE` for streaming support this app does
+not use, so it is stripped in `AndroidManifest.xml` via `tools:node="remove"`.
+
+Verify after any dependency change:
 
 ```fish
 apkanalyzer manifest permissions app/build/outputs/apk/debug/app-debug.apk
 ```
 
-The only permission the APK should declare is `WAKE_LOCK`.
+The expected set is `INTERNET`, `REQUEST_INSTALL_PACKAGES`, `WAKE_LOCK`,
+`FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK` and
+`POST_NOTIFICATIONS`, plus the `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`
+that AndroidX generates for its own runtime receivers.
 
 ## Release builds
 

@@ -2,12 +2,23 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Deliberately NO android.permission.INTERNET. Somnus is fully offline.
+    <!-- Playback is entirely offline: Somnus only ever plays bundled assets
+         and generated noise, and never contacts anything to make sound.
 
-         Media3's own manifest contributes ACCESS_NETWORK_STATE (it is
-         network-aware when streaming). Somnus only ever plays bundled assets
-         and generated noise, so it is stripped from the merged manifest.
+         INTERNET exists for exactly one thing, the update check in
+         dev.somnus.app.update. It runs at most once a day when the app is
+         opened, hits one public GitHub endpoint, and sends nothing about the
+         device or the user. There are no accounts, no ads and no analytics.
+         With the phone offline the app behaves exactly as it did before.
+
+         Media3's manifest still contributes ACCESS_NETWORK_STATE, which is
+         for its streaming support that we do not use, so it stays stripped.
          Verify with: apkanalyzer manifest permissions <apk> -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- Lets the app hand a downloaded APK to Android's installer. Somnus
+         never installs anything itself; the confirmation is the system's. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission
         android:name="android.permission.ACCESS_NETWORK_STATE"
         tools:node="remove" />
@@ -73,6 +84,19 @@
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
             </intent-filter>
         </service>
+
+        <!-- Serves the downloaded APK to the system installer. Scoped to
+             the single cache directory updates land in, so nothing else the
+             app stores is reachable through it. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.updates"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/update_paths" />
+        </provider>
 
     </application>
 </manifest>

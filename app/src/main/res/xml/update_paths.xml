@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Only the one directory downloaded updates land in. Sharing a wider
+         root would expose the saved mixes to anything holding the URI. -->
+    <cache-path name="updates" path="updates/" />
+</paths>

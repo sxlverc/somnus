@@ -1,0 +1,139 @@
+package dev.somnus.app.update
+
+import android.content.Context
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import dev.somnus.app.BuildConfig
+import dev.somnus.app.R
+import kotlinx.coroutines.launch
+
+/**
+ * Remembers when we last asked GitHub, so launching the app repeatedly does
+ * not mean a request every time.
+ */
+private object UpdatePrefs {
+    private const val FILE = "updates"
+    private const val KEY_LAST_CHECK = "last_check"
+    private const val INTERVAL_MS = 24 * 60 * 60 * 1000L
+
+    private fun prefs(context: Context) =
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+
+    fun shouldCheck(context: Context): Boolean {
+        val last = prefs(context).getLong(KEY_LAST_CHECK, 0L)
+        return System.currentTimeMillis() - last > INTERVAL_MS
+    }
+
+    fun markChecked(context: Context) {
+        prefs(context).edit()
+            .putLong(KEY_LAST_CHECK, System.currentTimeMillis())
+            .apply()
+    }
+}
+
+/**
+ * Offers an update when one exists, and otherwise does nothing at all.
+ *
+ * Deliberately a prompt rather than a silent background update. Somnus is
+ * the app someone falls asleep to; it should never change itself underneath
+ * her, and an update that replaced the running app mid-playback would stop
+ * the sound. So the check happens at most once a day when the app is opened,
+ * the download only starts if she says yes, and the install is handed to
+ * Android's own installer so the final confirmation is the system's.
+ *
+ * Failures are silent. On a phone with no connection this is a no-op, which
+ * is the behaviour the rest of the app promises.
+ */
+@Composable
+fun UpdatePrompt() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    var update by remember { mutableStateOf<AvailableUpdate?>(null) }
+    var downloading by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        if (!UpdatePrefs.shouldCheck(context)) return@LaunchedEffect
+        UpdatePrefs.markChecked(context)
+        update = UpdateChecker.check(BuildConfig.VERSION_NAME)
+    }
+
+    val pending = update ?: return
+
+    AlertDialog(
+        onDismissRequest = { if (!downloading) update = null },
+        title = { Text(stringResource(R.string.update_available, pending.version)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                if (pending.notes.isNotEmpty()) {
+                    Text(
+                        pending.notes.lineSequence().take(12).joinToString("\n"),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+                if (failed) {
+                    Text(
+                        stringResource(R.string.update_failed),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(top = 12.dp),
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !downloading,
+                onClick = {
+                    if (!UpdateInstaller.canInstall(context)) {
+                        // Android will not let any app install an APK until
+                        // this is granted; send her straight to that screen.
+                        UpdateInstaller.requestInstallPermission(context)
+                        return@TextButton
+                    }
+                    downloading = true
+                    failed = false
+                    scope.launch {
+                        val apk = UpdateInstaller.download(context, pending)
+                        downloading = false
+                        if (apk == null) {
+                            failed = true
+                        } else {
+                            UpdateInstaller.install(context, apk)
+                        }
+                    }
+                },
+            ) {
+                Text(
+                    stringResource(
+                        if (downloading) R.string.update_downloading else R.string.update_install,
+                    ),
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(
+                enabled = !downloading,
+                onClick = { update = null },
+            ) { Text(stringResource(R.string.update_later)) }
+        },
+    )
+}

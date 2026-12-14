@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.LocalContext
 import dev.somnus.app.ui.MixerScreen
 import dev.somnus.app.ui.needsNotificationPermission
 import dev.somnus.app.ui.theme.SomnusTheme
+import dev.somnus.app.update.UpdatePrompt
 
 class MainActivity : ComponentActivity() {
 
@@ -51,6 +52,8 @@ class MainActivity : ComponentActivity() {
                 Scaffold(modifier = Modifier.fillMaxSize()) { inner ->
                     MixerScreen(Modifier.padding(inner), playRequest = playRequest)
                 }
+                // Offers a newer release if one exists; silent otherwise.
+                UpdatePrompt()
             }
         }
     }
