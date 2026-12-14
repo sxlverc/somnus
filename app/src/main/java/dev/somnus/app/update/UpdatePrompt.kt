@@ -78,13 +78,7 @@ private object UpdatePrefs {
 @Composable
 fun UpdatePrompt() {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-
     var update by remember { mutableStateOf<AvailableUpdate?>(null) }
-    /** null while idle; otherwise the fraction done, or INDETERMINATE. */
-    var progress by remember { mutableStateOf<Float?>(null) }
-    var failed by remember { mutableStateOf(false) }
-    val downloading = progress != null
 
     LaunchedEffect(Unit) {
         // Turning the setting off must mean exactly that: no request at all,
@@ -106,10 +100,33 @@ fun UpdatePrompt() {
         }
     }
 
-    val pending = update ?: return
+    update?.let { pending ->
+        UpdateDialog(update = pending, onDismiss = { update = null })
+    }
+}
+
+/**
+ * The offer itself: release notes, download progress, and the handover to
+ * Android's installer.
+ *
+ * Shared by the automatic check and the manual one in Settings. Telling
+ * someone a new version exists and then giving them nothing to press is
+ * worse than not telling them, so there is exactly one of these and both
+ * routes end at it.
+ */
+@Composable
+fun UpdateDialog(update: AvailableUpdate, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    /** null while idle; otherwise the fraction done, or INDETERMINATE. */
+    var progress by remember { mutableStateOf<Float?>(null) }
+    var failed by remember { mutableStateOf(false) }
+    val downloading = progress != null
+    val pending = update
 
     AlertDialog(
-        onDismissRequest = { if (!downloading) update = null },
+        onDismissRequest = { if (!downloading) onDismiss() },
         title = { Text(stringResource(R.string.update_available, pending.version)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -186,7 +203,7 @@ fun UpdatePrompt() {
         dismissButton = {
             TextButton(
                 enabled = !downloading,
-                onClick = { update = null },
+                onClick = onDismiss,
             ) { Text(stringResource(R.string.update_later)) }
         },
     )

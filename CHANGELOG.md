@@ -1,0 +1,66 @@
+# Changelog
+
+What changed in each release, written for the person using the app rather
+than the person who wrote it. These notes become the GitHub release body and
+the text shown in Somnus's own update prompt, so they describe what is
+different to use, not what the diff touched.
+
+Keep the newest version at the top, as `## [x.y.z]`. The release workflow
+takes everything between that heading and the next one.
+
+## [0.5.0]
+
+- **Checking for updates by hand now offers the update.** Previously it told
+  you a newer version existed and left you to find it yourself.
+- **The recordings are credited before the author**, which is the right way
+  round.
+- Release notes are written for each version rather than assembled from
+  commit titles, so this list is about the app rather than its plumbing.
+
+## [0.4.0]
+
+- Somnus now credits its author as well as the twelve people whose
+  recordings it is built from, with a link to the source.
+- Update checking is steadier. Somnus looks twice a day rather than once,
+  and a check made while you are offline no longer counts as a check, so a
+  new version is not missed because the Wi-Fi was down at the wrong moment.
+- Checking by hand in Settings now tells you if it could not reach GitHub,
+  instead of reporting that you are up to date.
+
+## [0.3.0]
+
+- **Settings.** A short screen for the handful of things worth choosing.
+- **Four accent colours** — ember, lavender, moss and slate. All are matched
+  to the same brightness, so changing the colour never makes the app
+  brighter in a dark room. Ember is the warmest and the easiest on the eyes
+  before sleep.
+- **The fade-in is yours to set**, anywhere from instant to twenty seconds.
+- **Credits** for every recording, with a tap to open its source.
+- **Update checking can be switched off**, which stops Somnus using the
+  network at all.
+
+## [0.2.0]
+
+- **Somnus can update itself.** It offers a new version at most once a day,
+  shows the download progress, and leaves the install to Android.
+- **A Quick Settings tile and a home-screen shortcut** that start the last
+  mix without opening the app.
+- **Sound rises gently** when playback starts instead of arriving at full
+  volume.
+- **Playback stops when headphones are unplugged**, rather than switching to
+  the speaker.
+- **The volume sliders feel right.** They follow the ear rather than the
+  numbers, so quiet settings are adjustable instead of crammed into the
+  bottom of the travel.
+
+## [0.1.0]
+
+First release.
+
+- Twelve recordings and two generated noises, mixable in any combination,
+  each with its own volume.
+- Presets, and your own mixes saved by name.
+- A sleep timer that fades out gently over the last minutes rather than
+  cutting off.
+- Plays all night with the screen off, with lock-screen controls.
+- Works entirely offline. No accounts, no ads, no tracking.

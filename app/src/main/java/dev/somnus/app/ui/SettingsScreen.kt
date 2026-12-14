@@ -43,8 +43,10 @@ import dev.somnus.app.R
 import dev.somnus.app.data.SettingsRepository
 import dev.somnus.app.data.loadCredits
 import dev.somnus.app.ui.theme.Accent
+import dev.somnus.app.update.AvailableUpdate
 import dev.somnus.app.update.CheckResult
 import dev.somnus.app.update.UpdateChecker
+import dev.somnus.app.update.UpdateDialog
 import kotlinx.coroutines.launch
 
 /**
@@ -69,6 +71,9 @@ fun SettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     // every string is resolved from the composition rather than off
     // LocalContext, which is not configuration-aware.
     var lastCheck by remember { mutableStateOf<CheckResult?>(null) }
+    // Set when the manual check finds something, so the offer can actually
+    // be accepted rather than merely announced.
+    var offered by remember { mutableStateOf<AvailableUpdate?>(null) }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -171,8 +176,10 @@ fun SettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                     checking = true
                     lastCheck = null
                     scope.launch {
-                        lastCheck = UpdateChecker.check(BuildConfig.VERSION_NAME)
+                        val result = UpdateChecker.check(BuildConfig.VERSION_NAME)
+                        lastCheck = result
                         checking = false
+                        if (result is CheckResult.Update) offered = result.update
                     }
                 },
             ) {
@@ -183,47 +190,36 @@ fun SettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 )
             }
             lastCheck?.let { result ->
-                Text(
-                    when (result) {
-                        is CheckResult.Update ->
-                            stringResource(R.string.update_available, result.update.version)
-                        CheckResult.UpToDate -> stringResource(R.string.settings_up_to_date)
-                        CheckResult.Failed -> stringResource(R.string.settings_check_failed)
-                    },
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                when (result) {
+                    is CheckResult.Update ->
+                        // Tappable, so dismissing the dialog does not strand
+                        // you with a version number and no way to get it.
+                        Text(
+                            stringResource(R.string.update_available, result.update.version),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                            textDecoration = TextDecoration.Underline,
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .clickable { offered = result.update }
+                                .padding(vertical = 12.dp),
+                        )
+                    CheckResult.UpToDate -> Text(
+                        stringResource(R.string.settings_up_to_date),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    CheckResult.Failed -> Text(
+                        stringResource(R.string.settings_check_failed),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
             Spacer(Modifier.height(20.dp))
         }
 
-        // ----------------------------------------------------------- about
-        item { SectionHeading(stringResource(R.string.settings_about)) }
-        item {
-            Text(
-                stringResource(R.string.settings_built_by, stringResource(R.string.settings_author)),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Text(
-                stringResource(R.string.settings_version, BuildConfig.VERSION_NAME),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                stringResource(R.string.settings_source),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textDecoration = TextDecoration.Underline,
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .clickable { context.openLink(SOURCE_URL) }
-                    .padding(vertical = 12.dp),
-            )
-            Spacer(Modifier.height(16.dp))
-        }
-
+        // ------------------------------------------- recordings, then author
         item { SectionHeading(stringResource(R.string.settings_recordings)) }
         item {
             Text(
@@ -262,6 +258,36 @@ fun SettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+
+        item { SectionHeading(stringResource(R.string.settings_about)) }
+        item {
+            Text(
+                stringResource(R.string.settings_built_by, stringResource(R.string.settings_author)),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                stringResource(R.string.settings_version, BuildConfig.VERSION_NAME),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                stringResource(R.string.settings_source),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textDecoration = TextDecoration.Underline,
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .clickable { context.openLink(SOURCE_URL) }
+                    .padding(vertical = 12.dp),
+            )
+            Spacer(Modifier.height(16.dp))
+        }
+    }
+
+    offered?.let { update ->
+        UpdateDialog(update = update, onDismiss = { offered = null })
     }
 }
 
