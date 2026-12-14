@@ -60,6 +60,7 @@
     <string name="update_downloading">Downloading…</string>
     <string name="update_later">Not now</string>
     <string name="update_failed">Download failed. Try again later.</string>
+    <string name="update_progress">%1$d%% downloaded</string>
 
     <!-- Launcher shortcut -->
     <string name="shortcut_play_short">Play</string>
