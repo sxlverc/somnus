@@ -23,8 +23,22 @@ object UpdateInstaller {
 
     private const val APK_MIME = "application/vnd.android.package-archive"
 
-    /** Downloads into the cache, where the system can clean up after us. */
-    suspend fun download(context: Context, update: AvailableUpdate): File? =
+    /** Reported when the server sends no Content-Length. */
+    const val INDETERMINATE = -1f
+
+    /**
+     * Downloads into the cache, where the system can clean up after us.
+     *
+     * @param onProgress fraction complete in 0..1, or -1 when the server did
+     *   not say how large the file is. The APK is tens of megabytes, so on a
+     *   slow connection a download with no feedback is indistinguishable
+     *   from a frozen app.
+     */
+    suspend fun download(
+        context: Context,
+        update: AvailableUpdate,
+        onProgress: (Float) -> Unit = {},
+    ): File? =
         withContext(Dispatchers.IO) {
             val dir = File(context.cacheDir, "updates").apply {
                 // Only ever one pending update; stale APKs are dead weight.
@@ -41,8 +55,31 @@ object UpdateInstaller {
             }
             try {
                 if (connection.responseCode != HttpURLConnection.HTTP_OK) return@withContext null
+
+                val total = connection.contentLengthLong
+                onProgress(if (total > 0) 0f else INDETERMINATE)
+
                 connection.inputStream.use { input ->
-                    target.outputStream().use { output -> input.copyTo(output) }
+                    target.outputStream().use { output ->
+                        val buffer = ByteArray(64 * 1024)
+                        var copied = 0L
+                        var lastReported = -1
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read < 0) break
+                            output.write(buffer, 0, read)
+                            copied += read
+                            if (total > 0) {
+                                // Only on a whole percent: a state write per
+                                // 64 KB would recompose hundreds of times.
+                                val percent = (copied * 100 / total).toInt()
+                                if (percent != lastReported) {
+                                    lastReported = percent
+                                    onProgress(percent / 100f)
+                                }
+                            }
+                        }
+                    }
                 }
                 target
             } catch (_: Exception) {

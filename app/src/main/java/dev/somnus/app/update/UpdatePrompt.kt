@@ -5,7 +5,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -67,8 +71,10 @@ fun UpdatePrompt() {
     val scope = rememberCoroutineScope()
 
     var update by remember { mutableStateOf<AvailableUpdate?>(null) }
-    var downloading by remember { mutableStateOf(false) }
+    /** null while idle; otherwise the fraction done, or INDETERMINATE. */
+    var progress by remember { mutableStateOf<Float?>(null) }
     var failed by remember { mutableStateOf(false) }
+    val downloading = progress != null
 
     LaunchedEffect(Unit) {
         if (!UpdatePrefs.shouldCheck(context)) return@LaunchedEffect
@@ -83,7 +89,29 @@ fun UpdatePrompt() {
         title = { Text(stringResource(R.string.update_available, pending.version)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                if (pending.notes.isNotEmpty()) {
+                val fraction = progress
+                if (fraction != null) {
+                    // The APK is tens of megabytes. Without this, a slow
+                    // connection is indistinguishable from a hung app.
+                    if (fraction >= 0f) {
+                        LinearProgressIndicator(
+                            progress = { fraction },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            stringResource(
+                                R.string.update_progress,
+                                (fraction * 100).toInt(),
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    } else {
+                        // The server did not say how big the file is, so all
+                        // we can honestly show is that something is moving.
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    }
+                } else if (pending.notes.isNotEmpty()) {
                     Text(
                         pending.notes.lineSequence().take(12).joinToString("\n"),
                         style = MaterialTheme.typography.bodyMedium,
@@ -109,11 +137,13 @@ fun UpdatePrompt() {
                         UpdateInstaller.requestInstallPermission(context)
                         return@TextButton
                     }
-                    downloading = true
+                    progress = UpdateInstaller.INDETERMINATE
                     failed = false
                     scope.launch {
-                        val apk = UpdateInstaller.download(context, pending)
-                        downloading = false
+                        val apk = UpdateInstaller.download(context, pending) { done ->
+                            progress = done
+                        }
+                        progress = null
                         if (apk == null) {
                             failed = true
                         } else {
