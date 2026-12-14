@@ -21,6 +21,7 @@ import androidx.media3.session.MediaSession
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import dev.somnus.app.R
+import dev.somnus.app.data.SettingsRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -67,6 +68,7 @@ class MixPlayer(
     private val audioManager = context.getSystemService(AudioManager::class.java)
     private val focus = AudioFocusHolder(audioManager, ::onFocusChanged)
     private val noisy = BecomingNoisyWatcher(context, ::onBecomingNoisy)
+    private val settings = SettingsRepository.get(context)
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var fadeInJob: Job? = null
@@ -372,9 +374,16 @@ class MixPlayer(
      */
     private fun beginFadeIn() {
         fadeInJob?.cancel()
+        val fadeMs = (settings.fadeInSeconds.value * 1000f).toLong()
+        if (fadeMs <= 0L) {
+            // The user asked for no fade; arriving at full volume is the
+            // setting working, not a bug.
+            fadeScale = 1f
+            return
+        }
         fadeScale = 0f
         fadeInJob = scope.launch {
-            val steps = (FADE_IN_MS / FADE_STEP_MS).toInt()
+            val steps = (fadeMs / FADE_STEP_MS).toInt().coerceAtLeast(1)
             for (step in 1..steps) {
                 val fraction = step.toFloat() / steps
                 fadeScale = 10f.pow(-(1f - fraction) * FADE_DEPTH_DB / 20f)
@@ -448,8 +457,7 @@ class MixPlayer(
     private companion object {
         const val TAG = "SomnusMix"
 
-        /** Length of the rise from silence when playback starts. */
-        const val FADE_IN_MS = 2_500L
+        /** Resolution of the rise from silence; its length is a setting. */
         const val FADE_STEP_MS = 50L
 
         /** How far below full volume the fade starts; see beginFadeIn. */

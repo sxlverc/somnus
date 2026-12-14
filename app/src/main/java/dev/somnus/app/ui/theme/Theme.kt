@@ -13,12 +13,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 
-private val SomnusColorScheme = darkColorScheme(
-    primary = SomnusAccent,
-    onPrimary = SomnusOnAccent,
-    primaryContainer = SomnusAccentDim,
+private fun somnusColorScheme(accent: Accent) = darkColorScheme(
+    primary = accent.accent,
+    onPrimary = accent.onAccent,
+    primaryContainer = accent.dim,
     onPrimaryContainer = SomnusTextPrimary,
-    secondary = SomnusAccentDim,
+    secondary = accent.dim,
     onSecondary = SomnusTextPrimary,
     background = SomnusBlack,
     onBackground = SomnusTextPrimary,
@@ -46,6 +46,7 @@ private val SomnusTypography = Typography(
  */
 @Composable
 fun SomnusTheme(
+    accent: Accent = Accent.DEFAULT,
     @Suppress("UNUSED_PARAMETER") darkTheme: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit,
 ) {
@@ -57,7 +58,7 @@ fun SomnusTheme(
         }
     }
     MaterialTheme(
-        colorScheme = SomnusColorScheme,
+        colorScheme = somnusColorScheme(accent),
         typography = SomnusTypography,
         content = content,
     )

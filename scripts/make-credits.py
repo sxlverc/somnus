@@ -91,6 +91,29 @@ def main():
         "```",
     ]
     (ROOT / "CREDITS.md").write_text("\n".join(out) + "\n")
+
+    # The same records, for the Credits screen in the app. Generated from the
+    # one source of truth so the file and the screen cannot drift apart.
+    asset = ROOT / "app/src/main/assets/credits.json"
+    asset.parent.mkdir(parents=True, exist_ok=True)
+    asset.write_text(json.dumps(
+        {
+            "licence": "Creative Commons Zero 1.0 Universal",
+            "licenceUrl": CC0,
+            "sounds": [
+                {
+                    "id": cat,
+                    "title": r["title"],
+                    "author": r["author"],
+                    "page": r["page"],
+                }
+                for cat, r in rows
+            ],
+        },
+        indent=2,
+        ensure_ascii=False,
+    ) + "\n")
+    print(f"wrote {asset.relative_to(ROOT)} ({len(rows)} sounds)")
     print(f"wrote CREDITS.md with {len(rows)} entries")
 
 

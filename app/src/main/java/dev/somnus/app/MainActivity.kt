@@ -3,6 +3,7 @@ package dev.somnus.app
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -11,10 +12,17 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.somnus.app.data.SettingsRepository
 import dev.somnus.app.ui.MixerScreen
+import dev.somnus.app.ui.SettingsScreen
 import dev.somnus.app.ui.needsNotificationPermission
 import dev.somnus.app.ui.theme.SomnusTheme
 import dev.somnus.app.update.UpdatePrompt
@@ -36,8 +44,11 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         handleIntent(intent)
         setContent {
-            SomnusTheme {
-                val context = LocalContext.current
+            val context = LocalContext.current
+            val settings = remember { SettingsRepository.get(context) }
+            val accent by settings.accent.collectAsStateWithLifecycle()
+
+            SomnusTheme(accent = accent) {
                 // Without POST_NOTIFICATIONS there is no playback notification
                 // and no lock-screen controls, so ask once on first launch.
                 val permissionLauncher = rememberLauncherForActivityResult(
@@ -49,8 +60,24 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                // Two screens is not worth a navigation library, and a
+                // back stack of one is easier to reason about than a graph.
+                var showSettings by rememberSaveable { mutableStateOf(false) }
+                BackHandler(enabled = showSettings) { showSettings = false }
+
                 Scaffold(modifier = Modifier.fillMaxSize()) { inner ->
-                    MixerScreen(Modifier.padding(inner), playRequest = playRequest)
+                    if (showSettings) {
+                        SettingsScreen(
+                            onBack = { showSettings = false },
+                            modifier = Modifier.padding(inner),
+                        )
+                    } else {
+                        MixerScreen(
+                            Modifier.padding(inner),
+                            playRequest = playRequest,
+                            onOpenSettings = { showSettings = true },
+                        )
+                    }
                 }
                 // Offers a newer release if one exists; silent otherwise.
                 UpdatePrompt()
