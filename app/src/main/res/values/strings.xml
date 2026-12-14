@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- Single source of truth for the app name: launcher label, UI and
+         Compose previews all read it from here. -->
     <string name="app_name">Somnus</string>
+    <string name="app_tagline">sleep sounds</string>
 </resources>
