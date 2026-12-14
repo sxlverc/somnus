@@ -43,7 +43,7 @@ import dev.somnus.app.R
 import dev.somnus.app.data.SettingsRepository
 import dev.somnus.app.data.loadCredits
 import dev.somnus.app.ui.theme.Accent
-import dev.somnus.app.update.AvailableUpdate
+import dev.somnus.app.update.CheckResult
 import dev.somnus.app.update.UpdateChecker
 import kotlinx.coroutines.launch
 
@@ -65,10 +65,10 @@ fun SettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val autoUpdates by settings.autoCheckUpdates.collectAsStateWithLifecycle()
 
     var checking by remember { mutableStateOf(false) }
-    var checkResult by remember { mutableStateOf<String?>(null) }
-    // Resolved here rather than inside the coroutine: reading resources off
-    // LocalContext is not configuration-aware and can hand back stale text.
-    val upToDate = stringResource(R.string.settings_up_to_date)
+    // The outcome is kept as a value and turned into text when drawn, so
+    // every string is resolved from the composition rather than off
+    // LocalContext, which is not configuration-aware.
+    var lastCheck by remember { mutableStateOf<CheckResult?>(null) }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -169,12 +169,10 @@ fun SettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 enabled = !checking,
                 onClick = {
                     checking = true
-                    checkResult = null
+                    lastCheck = null
                     scope.launch {
-                        val found: AvailableUpdate? =
-                            UpdateChecker.check(BuildConfig.VERSION_NAME)
+                        lastCheck = UpdateChecker.check(BuildConfig.VERSION_NAME)
                         checking = false
-                        checkResult = found?.version ?: upToDate
                     }
                 },
             ) {
@@ -184,9 +182,14 @@ fun SettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                     ),
                 )
             }
-            checkResult?.let {
+            lastCheck?.let { result ->
                 Text(
-                    it,
+                    when (result) {
+                        is CheckResult.Update ->
+                            stringResource(R.string.update_available, result.update.version)
+                        CheckResult.UpToDate -> stringResource(R.string.settings_up_to_date)
+                        CheckResult.Failed -> stringResource(R.string.settings_check_failed)
+                    },
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -198,14 +201,30 @@ fun SettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         item { SectionHeading(stringResource(R.string.settings_about)) }
         item {
             Text(
+                stringResource(R.string.settings_built_by, stringResource(R.string.settings_author)),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
                 stringResource(R.string.settings_version, BuildConfig.VERSION_NAME),
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                stringResource(R.string.settings_source),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textDecoration = TextDecoration.Underline,
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .clickable { context.openLink(SOURCE_URL) }
+                    .padding(vertical = 12.dp),
+            )
             Spacer(Modifier.height(16.dp))
         }
 
-        item { SectionHeading(stringResource(R.string.settings_credits)) }
+        item { SectionHeading(stringResource(R.string.settings_recordings)) }
         item {
             Text(
                 stringResource(R.string.credits_intro, credits.licence),
@@ -245,6 +264,8 @@ fun SettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         }
     }
 }
+
+private const val SOURCE_URL = "https://github.com/sxlverc/somnus"
 
 @Composable
 private fun SectionHeading(text: String) {

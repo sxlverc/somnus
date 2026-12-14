@@ -36,7 +36,16 @@ import kotlinx.coroutines.launch
 private object UpdatePrefs {
     private const val FILE = "updates"
     private const val KEY_LAST_CHECK = "last_check"
-    private const val INTERVAL_MS = 24 * 60 * 60 * 1000L
+    /**
+     * Twice a day rather than once.
+     *
+     * The window runs from the last check, not from midnight, so with a
+     * 24-hour gap an app opened at roughly the same time each evening will
+     * intermittently fall a few minutes short and skip a whole day. Twelve
+     * hours removes that aliasing, and still means at most a couple of
+     * requests a day from an app that is opened at bedtime.
+     */
+    private const val INTERVAL_MS = 12 * 60 * 60 * 1000L
 
     private fun prefs(context: Context) =
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
@@ -83,8 +92,18 @@ fun UpdatePrompt() {
         // back once INTERNET exists in the manifest.
         if (!SettingsRepository.get(context).autoCheckUpdates.value) return@LaunchedEffect
         if (!UpdatePrefs.shouldCheck(context)) return@LaunchedEffect
-        UpdatePrefs.markChecked(context)
-        update = UpdateChecker.check(BuildConfig.VERSION_NAME)
+
+        when (val result = UpdateChecker.check(BuildConfig.VERSION_NAME)) {
+            // Only an answer from GitHub closes the window. A check that
+            // could not reach the network has learned nothing, and must not
+            // stop the next attempt from trying.
+            is CheckResult.Update -> {
+                UpdatePrefs.markChecked(context)
+                update = result.update
+            }
+            CheckResult.UpToDate -> UpdatePrefs.markChecked(context)
+            CheckResult.Failed -> Unit
+        }
     }
 
     val pending = update ?: return
