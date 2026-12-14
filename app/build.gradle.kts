@@ -49,6 +49,16 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    testOptions {
+        unitTests {
+            // Sound and SleepTimer touch android.os/annotation types that are
+            // only stubs on the JVM. The logic under test never reads them,
+            // so returning defaults keeps these as fast pure-JVM tests
+            // instead of forcing an instrumented run on a device.
+            isReturnDefaultValues = true
+        }
+    }
+
     packaging {
         resources.excludes += setOf(
             "META-INF/LICENSE*",
@@ -99,6 +109,8 @@ dependencies {
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.android)
+
+    testImplementation(libs.junit)
 }
 
 kotlin {

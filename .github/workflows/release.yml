@@ -1,0 +1,78 @@
+name: Release
+
+# Tag a commit v0.2.0 and push the tag to cut a release.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: build and publish
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up the Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install the SDK packages this project compiles against
+        run: sdkmanager --install "platforms;android-37.1" "build-tools;36.0.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Check the tag matches the app's versionName
+        # A release whose tag and in-app version disagree makes the updater
+        # lie about what is installed, so fail loudly rather than ship it.
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          version=$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts)
+          if [ "$tag" != "$version" ]; then
+            echo "tag $tag does not match versionName $version" >&2
+            exit 1
+          fi
+          echo "releasing $version"
+
+      - name: Restore the signing keystore
+        env:
+          KEYSTORE: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+        run: |
+          echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/release.jks"
+          umask 077
+          cat > keystore.properties <<PROPS
+          storeFile=$RUNNER_TEMP/release.jks
+          storePassword=$STORE_PASSWORD
+          keyAlias=$KEY_ALIAS
+          keyPassword=$STORE_PASSWORD
+          PROPS
+
+      - name: Unit tests
+        run: ./gradlew testDebugUnitTest
+
+      - name: Assemble signed release
+        run: ./gradlew assembleRelease
+
+      - name: Name the APK after its version
+        run: |
+          mv app/build/outputs/apk/release/app-release.apk \
+             "somnus-${GITHUB_REF_NAME}.apk"
+
+      - name: Shred the signing material
+        # Runners are ephemeral, but leaving a usable key on disk for the
+        # rest of the job is still careless.
+        if: always()
+        run: |
+          shred -u "$RUNNER_TEMP/release.jks" keystore.properties || true
+
+      - name: Publish the release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: somnus-${{ github.ref_name }}.apk
+          generate_release_notes: true
+          draft: false
+          prerelease: false
