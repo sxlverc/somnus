@@ -55,4 +55,23 @@ val PRESETS: List<Preset> = listOf(
             ),
         ),
     ),
+    Preset(
+        R.string.preset_hearth,
+        Mix(
+            listOf(
+                Layer(Sound.FIREPLACE, 0.75f),
+                Layer(Sound.MUFFLED_RAIN, 0.30f),
+            ),
+        ),
+    ),
+    Preset(
+        R.string.preset_night_drive,
+        Mix(
+            listOf(
+                Layer(Sound.WIPERS, 0.70f),
+                Layer(Sound.MUFFLED_RAIN, 0.30f),
+                Layer(Sound.THUNDERSTORM, 0.15f),
+            ),
+        ),
+    ),
 )

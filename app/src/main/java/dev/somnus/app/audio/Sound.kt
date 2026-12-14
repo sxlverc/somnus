@@ -22,9 +22,15 @@ enum class Sound(
     val noise: NoiseKind? = null,
     val assetPath: String? = null,
 ) {
+    // Declaration order is the order of the tiles on screen, paired into rows,
+    // so related textures sit next to each other. Reordering is safe: mixes are
+    // persisted by `id`, never by ordinal.
     RAIN("rain", R.string.sound_rain, assetPath = "sounds/rain.ogg"),
     THUNDERSTORM("thunderstorm", R.string.sound_thunderstorm, assetPath = "sounds/thunderstorm.ogg"),
+    MUFFLED_RAIN("muffled_rain", R.string.sound_muffled_rain, assetPath = "sounds/muffled_rain.ogg"),
+    WIPERS("wipers", R.string.sound_wipers, assetPath = "sounds/wipers.ogg"),
     CAMPFIRE("campfire", R.string.sound_campfire, assetPath = "sounds/campfire.ogg"),
+    FIREPLACE("fireplace", R.string.sound_fireplace, assetPath = "sounds/fireplace.ogg"),
     RAINFOREST("rainforest", R.string.sound_rainforest, assetPath = "sounds/rainforest.ogg"),
     WIND("wind", R.string.sound_wind, assetPath = "sounds/wind.ogg"),
     OCEAN("ocean", R.string.sound_ocean, assetPath = "sounds/ocean.ogg"),
