@@ -45,6 +45,20 @@ private data class GhRelease(
  * Every failure is silent and simply means "no update". A sleep app must
  * keep working on a phone in flight mode.
  */
+/**
+ * What a check actually learned.
+ *
+ * [UpToDate] and [Failed] were once both a null return, which made them
+ * impossible to tell apart. That mattered more than it looks: a check that
+ * failed for want of a network still counted as having happened, so it
+ * silenced the next check for a full day.
+ */
+sealed interface CheckResult {
+    data class Update(val update: AvailableUpdate) : CheckResult
+    data object UpToDate : CheckResult
+    data object Failed : CheckResult
+}
+
 object UpdateChecker {
 
     private const val LATEST_RELEASE_URL =
@@ -52,19 +66,30 @@ object UpdateChecker {
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    suspend fun check(currentVersion: String): AvailableUpdate? = withContext(Dispatchers.IO) {
-        val body = runCatching { fetch(LATEST_RELEASE_URL) }.getOrNull() ?: return@withContext null
+    suspend fun check(currentVersion: String): CheckResult = withContext(Dispatchers.IO) {
+        val body = runCatching { fetch(LATEST_RELEASE_URL) }.getOrNull()
+            ?: return@withContext CheckResult.Failed
         val release = runCatching { json.decodeFromString<GhRelease>(body) }.getOrNull()
-            ?: return@withContext null
-        if (release.draft || release.prerelease) return@withContext null
+            ?: return@withContext CheckResult.Failed
+
+        // Reaching GitHub and being told there is nothing new is a real
+        // answer, so these are UpToDate rather than Failed: the difference
+        // decides whether the next check is allowed to happen soon.
+        if (release.draft || release.prerelease) return@withContext CheckResult.UpToDate
 
         val version = release.tag.removePrefix("v")
-        if (!isNewer(version, currentVersion)) return@withContext null
+        if (!isNewer(version, currentVersion)) return@withContext CheckResult.UpToDate
 
         val apk = release.assets.firstOrNull { it.name.endsWith(".apk", ignoreCase = true) }
-            ?: return@withContext null
+            ?: return@withContext CheckResult.UpToDate
 
-        AvailableUpdate(version = version, apkUrl = apk.downloadUrl, notes = release.body.trim())
+        CheckResult.Update(
+            AvailableUpdate(
+                version = version,
+                apkUrl = apk.downloadUrl,
+                notes = release.body.trim(),
+            ),
+        )
     }
 
     private fun fetch(url: String): String? {
