@@ -49,6 +49,20 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    lint {
+        // The module opts in to Media3's unstable API once, through the
+        // Kotlin compiler flag at the bottom of this file. Lint does not read
+        // Kotlin compiler arguments, so it reports every such call as
+        // un-opted-in: 92 false positives, enough to bury a real finding.
+        // Disabled here rather than annotating a hundred call sites, so the
+        // opt-in decision stays recorded in exactly one place.
+        disable += "UnsafeOptInUsageError"
+        // A warning should not be able to break the build, but it should be
+        // visible in the CI log.
+        warningsAsErrors = false
+        abortOnError = true
+    }
+
     testOptions {
         unitTests {
             // Sound and SleepTimer touch android.os/annotation types that are
