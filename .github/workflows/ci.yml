@@ -22,6 +22,11 @@ jobs:
 
       - name: Set up the Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          # The action's default package list still includes the long-removed
+          # "tools" package, which makes sdkmanager exit 1 before anything is
+          # built. We install exactly what we need in the next step instead.
+          packages: ''
 
       - name: Install the SDK packages this project compiles against
         # compileSdk 37.1: Compose requires the minor platform, which is a
