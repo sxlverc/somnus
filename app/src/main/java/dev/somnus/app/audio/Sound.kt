@@ -61,8 +61,10 @@ enum class Sound(
     OCEAN("ocean", R.string.sound_ocean, assetPath = "sounds/ocean.ogg", defaultVolume = 0.44f),
     STREAM("stream", R.string.sound_stream, assetPath = "sounds/stream.ogg", defaultVolume = 0.53f),
     CRICKETS("crickets", R.string.sound_crickets, assetPath = "sounds/crickets.ogg", defaultVolume = 0.39f),
-    BROWN_NOISE("brown_noise", R.string.sound_brown_noise, noise = NoiseKind.BROWN),
-    PINK_NOISE("pink_noise", R.string.sound_pink_noise, noise = NoiseKind.PINK),
+    // The generators are calibrated to the same loudness reference the recorded
+    // assets are measured against, so these sit at the nominal slider position.
+    BROWN_NOISE("brown_noise", R.string.sound_brown_noise, noise = NoiseKind.BROWN, defaultVolume = 0.60f),
+    PINK_NOISE("pink_noise", R.string.sound_pink_noise, noise = NoiseKind.PINK, defaultVolume = 0.60f),
     ;
 
     /** Synthesised sounds are always available; file-backed ones need their asset. */

@@ -17,6 +17,23 @@ enum class NoiseKind {
     PINK,
 }
 
+/**
+ * Level calibration.
+ *
+ * Generated noise has no natural level, so it has to be matched to the
+ * recordings by hand or it will not sit in a mix. Measured raw, the generators
+ * came out at -12.5 LUFS (brown) and -11.7 LUFS (pink) with peaks at full
+ * scale, against a median of -24.9 LUFS across the shipped recordings: 12-13 dB
+ * louder than a typical layer, 28 dB louder than campfire, and using all of the
+ * headroom that process-sounds.sh leaves for mixing several layers.
+ *
+ * These factors bring each generator to that same -24.9 LUFS reference, which
+ * is also what their defaultVolume assumes. Re-measure with
+ * scripts/measure-noise.py if either algorithm changes.
+ */
+private const val BROWN_LEVEL = 0.239f
+private const val PINK_LEVEL = 0.218f
+
 /** Produces one sample at a time, in [-1, 1]. */
 internal interface NoiseSource {
     fun next(): Float
@@ -37,8 +54,9 @@ internal class BrownNoise(seed: Long) : NoiseSource {
     override fun next(): Float {
         val white = rng.nextFloat() * 2f - 1f
         last = (last + 0.02f * white) / 1.02f
-        // 3.5 restores roughly unity peak amplitude after the leak.
-        return (last * 3.5f).coerceIn(-1f, 1f)
+        // 3.5 restores roughly unity peak amplitude after the leak; the
+        // level factor then matches it to the recorded sounds.
+        return (last * 3.5f * BROWN_LEVEL).coerceIn(-1f, 1f)
     }
 }
 
@@ -67,7 +85,7 @@ internal class PinkNoise(seed: Long) : NoiseSource {
         b5 = -0.7616f * b5 - white * 0.0168980f
         val pink = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362f) * 0.11f
         b6 = white * 0.115926f
-        return pink.coerceIn(-1f, 1f)
+        return (pink * PINK_LEVEL).coerceIn(-1f, 1f)
     }
 }
 
