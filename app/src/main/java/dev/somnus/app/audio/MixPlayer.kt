@@ -1,0 +1,337 @@
+package dev.somnus.app.audio
+
+import android.content.Context
+import android.media.AudioManager
+import android.os.Looper
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.SimpleBasePlayer
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import androidx.media3.session.MediaSession
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
+import dev.somnus.app.R
+
+/**
+ * The single [Player] that stands for the whole mix.
+ *
+ * A [MediaSession] can only expose one Player, but a mix is several sounds
+ * playing at once. [MixPlayer] is the facade that resolves that: it drives one
+ * [ExoPlayer] per active layer and aggregates them into one piece of player
+ * state, so the session, the notification and the lock screen all see a single
+ * playable thing called e.g. "Rain + campfire".
+ *
+ * Everything outside this package talks only to [MixPlayer]. That is
+ * deliberate: if per-layer ExoPlayers ever prove too costly, a single
+ * AudioTrack mixer can replace the internals without the service or the UI
+ * noticing.
+ *
+ * ## Audio focus
+ * Focus is requested **once, here**, and never by the child players
+ * ([ExoPlayer.setAudioAttributes] is called with `handleAudioFocus = false`).
+ * Letting six players each own a focus request would have them ducking and
+ * resuming each other independently; one request for the whole mix is what
+ * makes "pause for a phone call, resume afterwards" behave sanely.
+ */
+class MixPlayer(
+    private val context: Context,
+    looper: Looper = Looper.getMainLooper(),
+) : SimpleBasePlayer(looper) {
+
+    private class LayerPlayer(val sound: Sound, val player: ExoPlayer, var volume: Float)
+
+    private val audioManager = context.getSystemService(AudioManager::class.java)
+    private val focus = AudioFocusHolder(audioManager, ::onFocusChanged)
+
+    private val layers = linkedMapOf<Sound, LayerPlayer>()
+
+    private var mix: Mix = Mix()
+    private var playWhenReady = false
+    private var masterVolume = 1f
+    private var released = false
+
+    /** Set while focus is lost transiently, so we know whether to resume. */
+    private var suppressedByFocusLoss = false
+
+    private var playbackStartedAt = C.TIME_UNSET
+    private var elapsedBeforeStartMs = 0L
+
+    private val audioAttributes: AudioAttributes = AudioAttributes.Builder()
+        .setUsage(C.USAGE_MEDIA)
+        .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+        .build()
+
+    // ---------------------------------------------------------------- state
+
+    override fun getState(): State {
+        val builder = State.Builder()
+            .setAvailableCommands(AVAILABLE_COMMANDS)
+            .setPlaybackState(if (released || mix.isEmpty) Player.STATE_IDLE else Player.STATE_READY)
+            .setPlayWhenReady(
+                playWhenReady,
+                Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST,
+            )
+            .setPlaybackSuppressionReason(
+                if (suppressedByFocusLoss) {
+                    Player.PLAYBACK_SUPPRESSION_REASON_TRANSIENT_AUDIO_FOCUS_LOSS
+                } else {
+                    Player.PLAYBACK_SUPPRESSION_REASON_NONE
+                },
+            )
+            .setVolume(masterVolume)
+            .setAudioAttributes(audioAttributes)
+            .setContentPositionMs { elapsedMs() }
+
+        if (!mix.isEmpty) {
+            builder.setPlaylist(listOf(currentMediaItemData()))
+            builder.setCurrentMediaItemIndex(0)
+        }
+        return builder.build()
+    }
+
+    private fun currentMediaItemData(): MediaItemData =
+        MediaItemData.Builder(MIX_UID)
+            .setMediaItem(MediaItem.Builder().setMediaId(MIX_MEDIA_ID).build())
+            .setMediaMetadata(
+                MediaMetadata.Builder()
+                    .setTitle(mixTitle())
+                    .setArtist(context.getString(R.string.app_name))
+                    .setIsBrowsable(false)
+                    .setIsPlayable(true)
+                    .build(),
+            )
+            // Ambient playback is endless: no duration, nothing to seek within.
+            .setDurationUs(C.TIME_UNSET)
+            .setIsSeekable(false)
+            .setIsDynamic(true)
+            .build()
+
+    private fun mixTitle(): String =
+        mix.layers.joinToString(" + ") { context.getString(it.sound.labelRes) }
+
+    private fun elapsedMs(): Long =
+        if (playbackStartedAt == C.TIME_UNSET) {
+            elapsedBeforeStartMs
+        } else {
+            elapsedBeforeStartMs + (android.os.SystemClock.elapsedRealtime() - playbackStartedAt)
+        }
+
+    // ------------------------------------------------------------- commands
+
+    override fun handlePrepare(): ListenableFuture<*> {
+        syncLayers()
+        return Futures.immediateVoidFuture()
+    }
+
+    override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> {
+        this.playWhenReady = playWhenReady
+        if (playWhenReady) {
+            if (focus.request(audioAttributes)) {
+                suppressedByFocusLoss = false
+                startAll()
+            } else {
+                // Focus refused: stay paused rather than playing silently.
+                this.playWhenReady = false
+            }
+        } else {
+            suppressedByFocusLoss = false
+            pauseAll()
+            focus.abandon()
+        }
+        return Futures.immediateVoidFuture()
+    }
+
+    override fun handleStop(): ListenableFuture<*> {
+        playWhenReady = false
+        suppressedByFocusLoss = false
+        pauseAll()
+        focus.abandon()
+        elapsedBeforeStartMs = 0
+        return Futures.immediateVoidFuture()
+    }
+
+    override fun handleRelease(): ListenableFuture<*> {
+        released = true
+        playWhenReady = false
+        focus.abandon()
+        layers.values.forEach { it.player.release() }
+        layers.clear()
+        return Futures.immediateVoidFuture()
+    }
+
+    override fun handleSetVolume(
+        volume: Float,
+        volumeOperationType: @C.VolumeOperationType Int,
+    ): ListenableFuture<*> {
+        masterVolume = volume.coerceIn(0f, 1f)
+        applyVolumes()
+        return Futures.immediateVoidFuture()
+    }
+
+    // --------------------------------------------------------- mix controls
+
+    /** Replace the whole mix. Layers that stay keep playing untouched. */
+    fun setMix(newMix: Mix) {
+        mix = newMix
+        syncLayers()
+        if (playWhenReady) startAll()
+        invalidateState()
+    }
+
+    fun currentMix(): Mix = mix
+
+    /** Adjust one layer's level without disturbing the others. */
+    fun setLayerVolume(sound: Sound, volume: Float) {
+        val clamped = volume.coerceIn(0f, 1f)
+        mix = Mix(mix.layers.map { if (it.sound == sound) it.copy(volume = clamped) else it })
+        layers[sound]?.let {
+            it.volume = clamped
+            it.player.volume = clamped * masterVolume
+        }
+        invalidateState()
+    }
+
+    // ------------------------------------------------------------ internals
+
+    /** Create players for newly added sounds, release those no longer in the mix. */
+    private fun syncLayers() {
+        if (released) return
+        val wanted = mix.layers.associateBy { it.sound }
+
+        layers.keys.toList()
+            .filter { it !in wanted }
+            .forEach { layers.remove(it)?.player?.release() }
+
+        wanted.forEach { (sound, layer) ->
+            val existing = layers[sound]
+            if (existing == null) {
+                layers[sound] = LayerPlayer(sound, createPlayer(sound), layer.volume)
+            } else {
+                existing.volume = layer.volume
+            }
+        }
+        applyVolumes()
+    }
+
+    private fun createPlayer(sound: Sound): ExoPlayer {
+        val dataSourceFactory = if (sound.noise != null) {
+            NoiseDataSource.Factory()
+        } else {
+            DefaultDataSource.Factory(context)
+        }
+        val uri = sound.noise?.let { noiseUri(it) }
+            ?: android.net.Uri.parse("asset:///${sound.assetPath}")
+
+        val player = ExoPlayer.Builder(context)
+            .setLoadControl(AMBIENT_LOAD_CONTROL)
+            .setMediaSourceFactory(ProgressiveMediaSource.Factory(dataSourceFactory))
+            .build()
+            .apply {
+                // handleAudioFocus = false: MixPlayer owns the one focus
+                // request for the whole mix. See the class doc.
+                setAudioAttributes(audioAttributes, /* handleAudioFocus = */ false)
+                // No per-player wake mode: PlaybackService holds exactly one
+                // partial wakelock for the mix instead of one per layer.
+                setWakeMode(C.WAKE_MODE_NONE)
+                repeatMode = Player.REPEAT_MODE_ALL
+                setMediaItem(MediaItem.fromUri(uri))
+                prepare()
+            }
+        return player
+    }
+
+    private fun applyVolumes() {
+        layers.values.forEach { it.player.volume = it.volume * masterVolume }
+    }
+
+    private fun startAll() {
+        if (layers.isEmpty()) return
+        layers.values.forEach { it.player.playWhenReady = true }
+        if (playbackStartedAt == C.TIME_UNSET) {
+            playbackStartedAt = android.os.SystemClock.elapsedRealtime()
+        }
+    }
+
+    private fun pauseAll() {
+        layers.values.forEach { it.player.playWhenReady = false }
+        if (playbackStartedAt != C.TIME_UNSET) {
+            elapsedBeforeStartMs = elapsedMs()
+            playbackStartedAt = C.TIME_UNSET
+        }
+    }
+
+    /**
+     * Phone calls and other apps taking focus. A transient loss pauses and
+     * remembers; regaining focus resumes only if the user had not paused in
+     * the meantime. A permanent loss gives up for good.
+     */
+    private fun onFocusChanged(change: Int) {
+        when (change) {
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK,
+            -> {
+                if (playWhenReady) {
+                    suppressedByFocusLoss = true
+                    pauseAll()
+                }
+            }
+
+            AudioManager.AUDIOFOCUS_GAIN -> {
+                if (suppressedByFocusLoss && playWhenReady) {
+                    suppressedByFocusLoss = false
+                    startAll()
+                }
+            }
+
+            AudioManager.AUDIOFOCUS_LOSS -> {
+                suppressedByFocusLoss = false
+                playWhenReady = false
+                pauseAll()
+            }
+        }
+        invalidateState()
+    }
+
+    private companion object {
+        const val MIX_MEDIA_ID = "somnus:mix"
+        val MIX_UID = Any()
+
+        val AVAILABLE_COMMANDS: Player.Commands = Player.Commands.Builder()
+            .addAll(
+                Player.COMMAND_PLAY_PAUSE,
+                Player.COMMAND_PREPARE,
+                Player.COMMAND_STOP,
+                Player.COMMAND_RELEASE,
+                Player.COMMAND_SET_VOLUME,
+                Player.COMMAND_GET_VOLUME,
+                Player.COMMAND_GET_CURRENT_MEDIA_ITEM,
+                Player.COMMAND_GET_METADATA,
+                Player.COMMAND_GET_TIMELINE,
+                Player.COMMAND_SET_AUDIO_ATTRIBUTES,
+            )
+            .build()
+
+        /**
+         * Ambient loops do not need ExoPlayer's default ~50 s of buffering.
+         * Generated noise is raw PCM at 192 kB/s, so 50 s would cost ~9.6 MB
+         * per layer for data we can regenerate for free. 20 s keeps memory
+         * modest while still batching work into infrequent CPU bursts, which
+         * is what matters for overnight battery.
+         */
+        val AMBIENT_LOAD_CONTROL = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(
+                /* minBufferMs = */ 15_000,
+                /* maxBufferMs = */ 20_000,
+                /* bufferForPlaybackMs = */ 1_000,
+                /* bufferForPlaybackAfterRebufferMs = */ 2_000,
+            )
+            .build()
+    }
+}

@@ -4,4 +4,13 @@
          Compose previews all read it from here. -->
     <string name="app_name">Somnus</string>
     <string name="app_tagline">sleep sounds</string>
+
+    <!-- Sound names -->
+    <string name="sound_brown_noise">Brown noise</string>
+    <string name="sound_pink_noise">Pink noise</string>
+
+    <!-- Playback -->
+    <string name="play">Play</string>
+    <string name="pause">Pause</string>
+    <string name="notification_channel_playback">Playback</string>
 </resources>

@@ -32,6 +32,14 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    packaging {
+        resources.excludes += setOf(
+            "META-INF/LICENSE*",
+            "META-INF/DEPENDENCIES",
+            "kotlin/**",
+        )
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
@@ -62,4 +70,13 @@ dependencies {
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.android)
+}
+
+kotlin {
+    compilerOptions {
+        // SimpleBasePlayer, MediaSessionService and most of the Media3
+        // surface we rely on are still marked @UnstableApi. Opting in once
+        // here beats annotating every class and every call site.
+        freeCompilerArgs.add("-opt-in=androidx.media3.common.util.UnstableApi")
+    }
 }

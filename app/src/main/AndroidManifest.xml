@@ -5,16 +5,23 @@
     <!-- Deliberately NO android.permission.INTERNET. Somnus is fully offline.
 
          Media3's own manifest contributes ACCESS_NETWORK_STATE (it is
-         network-aware when streaming). Somnus only ever plays bundled assets and
-         generated noise, so it is stripped from the merged manifest. Verify
-         with: apkanalyzer manifest permissions <apk> -->
+         network-aware when streaming). Somnus only ever plays bundled assets
+         and generated noise, so it is stripped from the merged manifest.
+         Verify with: apkanalyzer manifest permissions <apk> -->
     <uses-permission
         android:name="android.permission.ACCESS_NETWORK_STATE"
         tools:node="remove" />
 
-    <!-- Contributed by Media3 and kept on purpose: the playback service holds a
-         single partial wakelock so playback survives the screen being off. -->
+    <!-- One partial wakelock, held by PlaybackService only while sound is
+         actually playing, so the mix survives the screen going off. -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+
+    <!-- Android 13+ needs this granted before the playback notification (and
+         therefore the lock-screen controls) can appear. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
         android:allowBackup="true"
@@ -33,6 +40,15 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <service
+            android:name=".service.PlaybackService"
+            android:exported="true"
+            android:foregroundServiceType="mediaPlayback">
+            <intent-filter>
+                <action android:name="androidx.media3.session.MediaSessionService" />
+            </intent-filter>
+        </service>
 
     </application>
 </manifest>
