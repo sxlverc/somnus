@@ -1,0 +1,64 @@
+package dev.lull.app.ui.theme
+
+import android.app.Activity
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
+
+private val LullColorScheme = darkColorScheme(
+    primary = LullAccent,
+    onPrimary = LullOnAccent,
+    primaryContainer = LullAccentDim,
+    onPrimaryContainer = LullTextPrimary,
+    secondary = LullAccentDim,
+    onSecondary = LullTextPrimary,
+    background = LullBlack,
+    onBackground = LullTextPrimary,
+    surface = LullBlack,
+    onSurface = LullTextPrimary,
+    surfaceVariant = LullSurface,
+    onSurfaceVariant = LullTextSecondary,
+    surfaceContainer = LullSurface,
+    surfaceContainerHigh = LullSurfaceHigh,
+    outline = LullOutline,
+    outlineVariant = LullOutline,
+)
+
+private val LullTypography = Typography(
+    displaySmall = TextStyle(fontSize = 34.sp, fontWeight = FontWeight.Light, letterSpacing = 0.5.sp),
+    titleLarge = TextStyle(fontSize = 21.sp, fontWeight = FontWeight.Normal, letterSpacing = 0.3.sp),
+    bodyLarge = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Normal, letterSpacing = 0.2.sp),
+    labelLarge = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.4.sp),
+)
+
+/**
+ * Lull is dark-only on purpose. [darkTheme] exists so previews can be forced,
+ * but there is no light scheme to fall back to: a light theme would defeat
+ * the point of the app.
+ */
+@Composable
+fun LullTheme(
+    @Suppress("UNUSED_PARAMETER") darkTheme: Boolean = isSystemInDarkTheme(),
+    content: @Composable () -> Unit,
+) {
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        SideEffect {
+            val window = (view.context as Activity).window
+            WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = false
+        }
+    }
+    MaterialTheme(
+        colorScheme = LullColorScheme,
+        typography = LullTypography,
+        content = content,
+    )
+}

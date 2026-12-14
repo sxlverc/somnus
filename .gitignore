@@ -1,0 +1,23 @@
+# Gradle / Android build output
+.gradle/
+build/
+app/build/
+local.properties
+*.apk
+*.aab
+.cxx/
+
+# Signing material must never be committed. Keystore lives in
+# ~/.android-keystores/ and the passwords in keystore.properties.
+*.jks
+*.keystore
+keystore.properties
+
+# Raw CC0 downloads: large, and regenerated into app/src/main/assets by
+# scripts/process-sounds.sh. Only the processed assets are tracked.
+raw-sounds/
+
+# IDE
+.idea/
+*.iml
+.kotlin/
