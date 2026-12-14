@@ -24,6 +24,8 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,7 +48,10 @@ import dev.somnus.app.data.PRESETS
 import dev.somnus.app.data.SavedMix
 
 @Composable
-fun MixerScreen(modifier: Modifier = Modifier) {
+fun MixerScreen(
+    modifier: Modifier = Modifier,
+    playRequest: MutableState<Boolean>? = null,
+) {
     val context = LocalContext.current
     val repository = remember { MixRepository.get(context) }
     val available = remember { availableSounds(context) }
@@ -59,6 +64,15 @@ fun MixerScreen(modifier: Modifier = Modifier) {
     val playback by playbackState
 
     var showSaveDialog by remember { mutableStateOf(false) }
+
+    // Honour a shortcut launch once the controller is actually connected;
+    // calling play() before then would be dropped on the floor.
+    LaunchedEffect(playRequest?.value, playback.connected) {
+        if (playRequest?.value == true && playback.connected) {
+            togglePlayback(true)
+            playRequest.value = false
+        }
+    }
 
     Column(modifier = modifier.fillMaxSize()) {
         LazyColumn(

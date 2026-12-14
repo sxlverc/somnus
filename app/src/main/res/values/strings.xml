@@ -53,4 +53,8 @@
     <string name="sleep_timer_custom">Custom (minutes)</string>
     <string name="sleep_timer_set">Set</string>
     <string name="sounds">Sounds</string>
+
+    <!-- Launcher shortcut -->
+    <string name="shortcut_play_short">Play</string>
+    <string name="shortcut_play_long">Play last mix</string>
 </resources>

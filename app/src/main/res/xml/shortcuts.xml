@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Long-press the launcher icon, or drag this out as its own icon, to
+         start last night's mix without picking sounds again. -->
+    <shortcut
+        android:shortcutId="play_last_mix"
+        android:enabled="true"
+        android:icon="@drawable/ic_moon"
+        android:shortcutShortLabel="@string/shortcut_play_short"
+        android:shortcutLongLabel="@string/shortcut_play_long">
+        <intent
+            android:action="dev.somnus.app.action.PLAY"
+            android:targetPackage="dev.somnus.app"
+            android:targetClass="dev.somnus.app.MainActivity" />
+    </shortcut>
+</shortcuts>
