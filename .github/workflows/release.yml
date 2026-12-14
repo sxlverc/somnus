@@ -74,10 +74,33 @@ jobs:
         run: |
           shred -u "$RUNNER_TEMP/release.jks" keystore.properties || true
 
+      - name: Take the release notes from the changelog
+        id: notes
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          # Everything between this version's heading and the next one.
+          notes=$(awk -v v="## [$version]" '
+            $0 == v { grab = 1; next }
+            grab && /^## \[/ { exit }
+            grab { print }
+          ' CHANGELOG.md)
+          if [ -z "$(printf '%s' "$notes" | tr -d '[:space:]')" ]; then
+            echo "::error::CHANGELOG.md has no section for $version."
+            echo "Release notes are what people read in the update prompt;"
+            echo "publishing auto-generated commit titles instead is not acceptable."
+            exit 1
+          fi
+          {
+            echo 'body<<SOMNUS_NOTES_EOF'
+            printf '%s\n' "$notes"
+            echo 'SOMNUS_NOTES_EOF'
+          } >> "$GITHUB_OUTPUT"
+
       - name: Publish the release
         uses: softprops/action-gh-release@v2
         with:
           files: somnus-${{ github.ref_name }}.apk
-          generate_release_notes: true
+          body: ${{ steps.notes.outputs.body }}
+          generate_release_notes: false
           draft: false
           prerelease: false
