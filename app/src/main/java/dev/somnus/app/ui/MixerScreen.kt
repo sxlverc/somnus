@@ -44,6 +44,7 @@ import dev.somnus.app.audio.Mix
 import dev.somnus.app.audio.Sound
 import dev.somnus.app.audio.availableSounds
 import dev.somnus.app.data.MixRepository
+import dev.somnus.app.audio.VolumeCurve
 import dev.somnus.app.data.PRESETS
 import dev.somnus.app.data.SavedMix
 
@@ -264,8 +265,9 @@ private fun BottomControls(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Slider(
-                value = masterVolume,
-                onValueChange = onMasterVolumeChange,
+                // The slider moves in decibels; the stored value is a gain.
+                value = VolumeCurve.positionFor(masterVolume),
+                onValueChange = { onMasterVolumeChange(VolumeCurve.gainFor(it)) },
                 modifier = Modifier.weight(1f).padding(start = 12.dp),
                 colors = SliderDefaults.colors(
                     thumbColor = MaterialTheme.colorScheme.primary,

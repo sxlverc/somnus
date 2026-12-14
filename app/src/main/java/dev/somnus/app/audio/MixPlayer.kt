@@ -21,6 +21,14 @@ import androidx.media3.session.MediaSession
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import dev.somnus.app.R
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.math.pow
 
 /**
  * The single [Player] that stands for the whole mix.
@@ -58,6 +66,10 @@ class MixPlayer(
 
     private val audioManager = context.getSystemService(AudioManager::class.java)
     private val focus = AudioFocusHolder(audioManager, ::onFocusChanged)
+    private val noisy = BecomingNoisyWatcher(context, ::onBecomingNoisy)
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var fadeInJob: Job? = null
 
     private val layers = linkedMapOf<Sound, LayerPlayer>()
 
@@ -159,7 +171,7 @@ class MixPlayer(
         if (playWhenReady) {
             if (focus.request(audioAttributes)) {
                 suppressedByFocusLoss = false
-                startAll()
+                startAll(fadeIn = true)
             } else {
                 // Focus refused: stay paused rather than playing silently.
                 this.playWhenReady = false
@@ -184,6 +196,9 @@ class MixPlayer(
     override fun handleRelease(): ListenableFuture<*> {
         released = true
         playWhenReady = false
+        fadeInJob?.cancel()
+        scope.cancel()
+        noisy.stop()
         focus.abandon()
         layers.values.forEach { it.player.release() }
         layers.clear()
@@ -330,21 +345,71 @@ class MixPlayer(
         }
     }
 
-    private fun startAll() {
+    /**
+     * @param fadeIn true when sound is starting after silence, so it should
+     *   rise gently rather than arrive at full volume. False when the mix is
+     *   merely being re-synced while already playing - fading there would dip
+     *   the volume every time a sound was toggled.
+     */
+    private fun startAll(fadeIn: Boolean = false) {
         if (layers.isEmpty()) return
         android.util.Log.d(TAG, "startAll: ${layers.keys.map { it.id }}")
+        if (fadeIn) beginFadeIn()
         layers.values.forEach { it.player.playWhenReady = true }
         if (playbackStartedAt == C.TIME_UNSET) {
             playbackStartedAt = android.os.SystemClock.elapsedRealtime()
         }
+        noisy.start()
+    }
+
+    /**
+     * Rise from silence over a couple of seconds.
+     *
+     * Starting at full volume is a jolt when someone is already lying down in
+     * the dark. Like the sleep timer's fade, this moves at a constant rate in
+     * dB rather than in amplitude, so it sounds like a smooth rise instead of
+     * nothing followed by a sudden arrival.
+     */
+    private fun beginFadeIn() {
+        fadeInJob?.cancel()
+        fadeScale = 0f
+        fadeInJob = scope.launch {
+            val steps = (FADE_IN_MS / FADE_STEP_MS).toInt()
+            for (step in 1..steps) {
+                val fraction = step.toFloat() / steps
+                fadeScale = 10f.pow(-(1f - fraction) * FADE_DEPTH_DB / 20f)
+                delay(FADE_STEP_MS)
+            }
+            fadeScale = 1f
+        }
     }
 
     private fun pauseAll() {
+        fadeInJob?.cancel()
+        fadeInJob = null
+        fadeScale = 1f
+        noisy.stop()
         layers.values.forEach { it.player.playWhenReady = false }
         if (playbackStartedAt != C.TIME_UNSET) {
             elapsedBeforeStartMs = elapsedMs()
             playbackStartedAt = C.TIME_UNSET
         }
+    }
+
+    /**
+     * Headphones unplugged, or a Bluetooth device gone.
+     *
+     * Treated as a deliberate pause rather than a transient interruption:
+     * there is no "resume when the earbuds come back", because by then she is
+     * either asleep or has picked the phone up herself.
+     */
+    private fun onBecomingNoisy() {
+        if (!playWhenReady) return
+        playWhenReady = false
+        suppressedByFocusLoss = false
+        pauseAll()
+        focus.abandon()
+        invalidateState()
     }
 
     /**
@@ -366,7 +431,8 @@ class MixPlayer(
             AudioManager.AUDIOFOCUS_GAIN -> {
                 if (suppressedByFocusLoss && playWhenReady) {
                     suppressedByFocusLoss = false
-                    startAll()
+                    // Coming back from a phone call: ease in, do not snap on.
+                    startAll(fadeIn = true)
                 }
             }
 
@@ -381,6 +447,13 @@ class MixPlayer(
 
     private companion object {
         const val TAG = "SomnusMix"
+
+        /** Length of the rise from silence when playback starts. */
+        const val FADE_IN_MS = 2_500L
+        const val FADE_STEP_MS = 50L
+
+        /** How far below full volume the fade starts; see beginFadeIn. */
+        const val FADE_DEPTH_DB = 50f
         const val MIX_MEDIA_ID = "somnus:mix"
         val MIX_UID = Any()
 

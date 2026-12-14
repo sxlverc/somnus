@@ -33,6 +33,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.somnus.app.R
 import dev.somnus.app.audio.Sound
+import dev.somnus.app.audio.VolumeCurve
 
 /**
  * One sound in the grid.
@@ -103,8 +104,10 @@ fun SoundTile(
 
         AnimatedVisibility(visible = active && enabled) {
             Slider(
-                value = volume,
-                onValueChange = onVolumeChange,
+                // Decibels on the slider, amplitude gain in the mix; see
+                // VolumeCurve for why a linear slider is unusable here.
+                value = VolumeCurve.positionFor(volume),
+                onValueChange = { onVolumeChange(VolumeCurve.gainFor(it)) },
                 modifier = Modifier.fillMaxWidth(),
                 colors = SliderDefaults.colors(
                     thumbColor = MaterialTheme.colorScheme.primary,
