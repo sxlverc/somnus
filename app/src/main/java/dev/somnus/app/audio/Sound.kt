@@ -49,18 +49,18 @@ enum class Sound(
     // Declaration order is the order of the tiles on screen, paired into rows,
     // so related textures sit next to each other. Reordering is safe: mixes are
     // persisted by `id`, never by ordinal.
-    RAIN("rain", R.string.sound_rain, assetPath = "sounds/rain.ogg", defaultVolume = 0.78f),
+    RAIN("rain", R.string.sound_rain, assetPath = "sounds/rain.ogg", defaultVolume = 0.60f),
     THUNDERSTORM("thunderstorm", R.string.sound_thunderstorm, assetPath = "sounds/thunderstorm.ogg", defaultVolume = 1.00f),
-    MUFFLED_RAIN("muffled_rain", R.string.sound_muffled_rain, assetPath = "sounds/muffled_rain.ogg", defaultVolume = 0.89f, enclosure = 0.55f),
-    CAR("car", R.string.sound_car, assetPath = "sounds/car.ogg", defaultVolume = 0.45f, enclosure = 1.0f),
-    WIPERS("wipers", R.string.sound_wipers, assetPath = "sounds/wipers.ogg", defaultVolume = 0.41f),
+    MUFFLED_RAIN("muffled_rain", R.string.sound_muffled_rain, assetPath = "sounds/muffled_rain.ogg", defaultVolume = 0.95f, enclosure = 0.55f),
+    CAR("car", R.string.sound_car, assetPath = "sounds/car.ogg", defaultVolume = 0.48f, enclosure = 1.0f),
+    WIPERS("wipers", R.string.sound_wipers, assetPath = "sounds/wipers.ogg", defaultVolume = 0.44f),
     CAMPFIRE("campfire", R.string.sound_campfire, assetPath = "sounds/campfire.ogg", defaultVolume = 1.00f),
-    FIREPLACE("fireplace", R.string.sound_fireplace, assetPath = "sounds/fireplace.ogg", defaultVolume = 0.91f),
-    RAINFOREST("rainforest", R.string.sound_rainforest, assetPath = "sounds/rainforest.ogg", defaultVolume = 0.92f),
-    WIND("wind", R.string.sound_wind, assetPath = "sounds/wind.ogg", defaultVolume = 0.60f),
-    OCEAN("ocean", R.string.sound_ocean, assetPath = "sounds/ocean.ogg", defaultVolume = 0.44f),
-    STREAM("stream", R.string.sound_stream, assetPath = "sounds/stream.ogg", defaultVolume = 0.53f),
-    CRICKETS("crickets", R.string.sound_crickets, assetPath = "sounds/crickets.ogg", defaultVolume = 0.39f),
+    FIREPLACE("fireplace", R.string.sound_fireplace, assetPath = "sounds/fireplace.ogg", defaultVolume = 0.97f),
+    RAINFOREST("rainforest", R.string.sound_rainforest, assetPath = "sounds/rainforest.ogg", defaultVolume = 0.98f),
+    WIND("wind", R.string.sound_wind, assetPath = "sounds/wind.ogg", defaultVolume = 0.64f),
+    OCEAN("ocean", R.string.sound_ocean, assetPath = "sounds/ocean.ogg", defaultVolume = 0.47f),
+    STREAM("stream", R.string.sound_stream, assetPath = "sounds/stream.ogg", defaultVolume = 0.56f),
+    CRICKETS("crickets", R.string.sound_crickets, assetPath = "sounds/crickets.ogg", defaultVolume = 0.41f),
     // The generators are calibrated to the same loudness reference the recorded
     // assets are measured against, so these sit at the nominal slider position.
     BROWN_NOISE("brown_noise", R.string.sound_brown_noise, noise = NoiseKind.BROWN, defaultVolume = 0.60f),

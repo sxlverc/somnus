@@ -28,6 +28,21 @@ takes everything between that heading and the next one.
   you rather than to a mix, so switching every sound off and starting again
   does not put you back outside. They are in beta because their amounts were
   worked out on paper rather than by ear.
+- **New rain, because the old one popped.** Something dripped onto the
+  microphone every nine seconds while that recording was made, about 20 dB
+  above the rain itself, which in a loop played all night came to some four
+  hundred pops an hour in the one sound meant to be featureless. Rain is now
+  a recording of heavy rain on a plastic roof, by richwise, which has none:
+  no pops, and none of the sharp isolated drops the old one was full of. It
+  is denser and a little brighter, and it is the steadiest thing to fall
+  asleep to that this app has shipped.
+- The other sounds start a touch higher on their sliders than before. They
+  are matched to each other by loudness, the new rain is louder than the
+  recording it replaces, and they all move together.
+- **The room can be heard now.** Its reflections were sitting 22 dB under
+  everything else, so the only audible thing the control did was make the mix
+  quieter as you asked for a bigger space. It now adds a room at a level you
+  can hear, and the loudness stays where you put it across the whole slider.
 - Settings said update checks happen once a day. They have happened at most
   twice a day since 0.4.0, and now the description says so.
 - Nudging a sound's volume while the sleep timer was fading out no longer
