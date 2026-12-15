@@ -33,6 +33,14 @@
 # 3. ENCODING. Opus in Ogg at 48 kHz, which is Opus's native rate and the rate
 #    Somnus's generated noise already runs at, so the audio path never
 #    resamples. Not MP3: it has no gapless story worth relying on.
+#
+# 4. REPAIR, for the sounds listed in REPAIR below. The rain master has
+#    something dripping onto the microphone every nine seconds, 20 to 27 dB
+#    above the rain, which in a loop played all night is some four hundred
+#    pops an hour in the one sound meant to be featureless. scripts/derip.py
+#    splices those out before anything else happens to the file. It refuses
+#    any sound whose loud moments are spread out like real ones, so a fire's
+#    crackles and a storm's thunder are safe from it.
 
 set -euo pipefail
 export LC_ALL=C
@@ -87,6 +95,11 @@ RUMBLE="highpass=f=30:poles=2,highpass=f=30:poles=2"
 # ~35 dB too quiet. At 99 the gain is set by the body of the sound and the
 # rare overs are caught by the limiter instead - which also stops them
 # startling someone who is already half asleep.
+# Sounds whose master is repaired before processing. See derip.py, and note
+# that it is the master that is repaired: the offsets below still refer to the
+# original timeline, because the repair replaces audio rather than removing it.
+REPAIR="rain"
+
 CONFIG="
 rain          20 240 10 100
 thunderstorm   5 200 12 100
@@ -114,6 +127,16 @@ process() {
   if [[ -z "$src" ]]; then
     echo "  $id: no source in $RAW, skipping"
     return
+  fi
+
+  # Repair first, so everything downstream measures and loops the fixed audio.
+  if printf '%s\n' $REPAIR | grep -qx "$id"; then
+    local fixed="$TMP/$id-repaired.wav"
+    if python3 "$(dirname "$0")/derip.py" "$src" "$fixed" | sed 's/^/  /'; then
+      src="$fixed"
+    else
+      echo "  $id: repair declined, using the master as it is"
+    fi
   fi
 
   local window=$((loop + xf))

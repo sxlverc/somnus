@@ -49,7 +49,7 @@ enum class Sound(
     // Declaration order is the order of the tiles on screen, paired into rows,
     // so related textures sit next to each other. Reordering is safe: mixes are
     // persisted by `id`, never by ordinal.
-    RAIN("rain", R.string.sound_rain, assetPath = "sounds/rain.ogg", defaultVolume = 0.78f),
+    RAIN("rain", R.string.sound_rain, assetPath = "sounds/rain.ogg", defaultVolume = 0.93f),
     THUNDERSTORM("thunderstorm", R.string.sound_thunderstorm, assetPath = "sounds/thunderstorm.ogg", defaultVolume = 1.00f),
     MUFFLED_RAIN("muffled_rain", R.string.sound_muffled_rain, assetPath = "sounds/muffled_rain.ogg", defaultVolume = 0.89f, enclosure = 0.55f),
     CAR("car", R.string.sound_car, assetPath = "sounds/car.ogg", defaultVolume = 0.45f, enclosure = 1.0f),
