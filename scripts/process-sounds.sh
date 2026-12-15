@@ -98,10 +98,19 @@ RUMBLE="highpass=f=30:poles=2,highpass=f=30:poles=2"
 # Sounds whose master is repaired before processing. See derip.py, and note
 # that it is the master that is repaired: the offsets below still refer to the
 # original timeline, because the repair replaces audio rather than removing it.
-REPAIR="rain"
+#
+# Empty, and worth keeping that way. Rain was on this list while it came from
+# a recording with something dripping onto the microphone every nine seconds.
+# Replacing that recording was the better fix: a repair hides a fault, and the
+# one it could not hide was the 155 short sharp transients left behind, which
+# is what a listener still heard. derip.py stays because it is what proved the
+# fault was in the recording rather than in the processing.
+REPAIR=""
 
 CONFIG="
-rain          20 240 10 100
+# rain starts at 140s: the master is clean throughout, but the only six sharp
+# transients in it fall between 390s and 410s, and this window ends before them.
+rain         140 240 10 100
 thunderstorm   5 200 12 100
 muffled_rain 150 270 12  95
 car          105  48  6 100

@@ -28,8 +28,11 @@ def normalise(cat, d):
             "author": d.get("username", "?"),
             "page": d.get("url") or f"https://freesound.org/s/{d.get('id')}/",
             "seconds": d.get("duration"),
+            # Freesound reports bitdepth 0 for a lossy original, which has
+            # no such thing. Say nothing rather than "0-bit".
             "detail": (f"{d.get('samplerate', 0) / 1000:.1f} kHz / "
-                       f"{d.get('bitdepth', '?')}-bit / {d.get('channels', '?')} ch "
+                       + (f"{d['bitdepth']}-bit / " if d.get("bitdepth") else "")
+                       + f"{d.get('channels', '?')} ch "
                        f"{(d.get('type') or '').upper()}"),
             "source": "Freesound (original)",
         }
