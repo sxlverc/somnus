@@ -18,10 +18,10 @@ jobs:
     name: build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Set up the Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
         with:
           # The action's default package list still includes the long-removed
           # "tools" package, which makes sdkmanager exit 1 before anything is
@@ -34,7 +34,12 @@ jobs:
         run: sdkmanager --install "platforms;android-37.1" "build-tools;36.0.0"
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+        # Deliberately v5, not v6. In v6 the caching half of this action was
+        # moved into gradle-actions-caching, which is no longer open source and
+        # carries its own commercial terms that using it accepts. v5 is the last
+        # fully MIT release and already runs on Node 24, which is the only reason
+        # for the bump; there is nothing in v6 this build wants.
+        uses: gradle/actions/setup-gradle@v5
         with:
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
 
@@ -49,7 +54,7 @@ jobs:
 
       - name: Upload test and lint reports on failure
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: reports
           path: |
