@@ -28,6 +28,8 @@ takes everything between that heading and the next one.
   you rather than to a mix, so switching every sound off and starting again
   does not put you back outside. They are in beta because their amounts were
   worked out on paper rather than by ear.
+- Settings said update checks happen once a day. They have happened at most
+  twice a day since 0.4.0, and now the description says so.
 - Nudging a sound's volume while the sleep timer was fading out no longer
   snaps that sound back to full volume.
 - An update check could previously run before Somnus had finished reading

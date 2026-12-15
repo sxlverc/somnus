@@ -1,6 +1,7 @@
 package dev.somnus.app.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -12,6 +13,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -19,6 +22,7 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,6 +47,10 @@ import dev.somnus.app.audio.Effects
  * is being coloured even with the section closed. Otherwise a distance left on
  * from last night would be an unexplained dullness with its cause hidden one
  * tap away.
+ *
+ * Opening it scrolls it into view. This section is the last thing in the list,
+ * so its three sliders unfold below the bottom of the screen: without this the
+ * header reads as a control that does nothing when tapped.
  */
 @Composable
 fun EffectsControl(
@@ -52,6 +60,7 @@ fun EffectsControl(
 ) {
     var expanded by remember { mutableStateOf(false) }
     val active = !effects.isNeutral
+    val bringIntoView = remember { BringIntoViewRequester() }
 
     val headerColor by animateColorAsState(
         if (active) {
@@ -66,6 +75,7 @@ fun EffectsControl(
     Column(
         modifier = modifier
             .fillMaxWidth()
+            .bringIntoViewRequester(bringIntoView)
             .clip(RoundedCornerShape(20.dp))
             .background(MaterialTheme.colorScheme.surfaceContainer)
             .padding(horizontal = 16.dp, vertical = 4.dp),
@@ -94,6 +104,17 @@ fun EffectsControl(
         }
 
         AnimatedVisibility(visible = expanded) {
+            // Asked for once the expansion has settled, not when it starts:
+            // during the animation the card is still growing, so a request
+            // made then scrolls to a height the section is about to outgrow
+            // and leaves the last slider under the edge of the screen again.
+            val settled = transition.currentState == transition.targetState
+            LaunchedEffect(settled) {
+                if (settled && transition.targetState == EnterExitState.Visible) {
+                    bringIntoView.bringIntoView()
+                }
+            }
+
             Column(modifier = Modifier.padding(bottom = 8.dp)) {
                 Text(
                     stringResource(R.string.effects_explain),
