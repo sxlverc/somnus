@@ -72,7 +72,7 @@
     <string name="settings_fade_in_explain">How gently sound arrives when you press play. Set it to zero to start at full volume.</string>
     <string name="settings_updates">Updates</string>
     <string name="settings_auto_updates">Check for updates</string>
-    <string name="settings_auto_updates_explain">Once a day when the app opens. Turn this off and Somnus never touches the network.</string>
+    <string name="settings_auto_updates_explain">At most twice a day, when the app opens. Turn this off and Somnus never touches the network.</string>
     <string name="settings_check_now">Check now</string>
     <string name="settings_checking">Checking…</string>
     <string name="settings_up_to_date">Up to date.</string>
