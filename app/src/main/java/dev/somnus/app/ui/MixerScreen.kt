@@ -44,6 +44,7 @@ import dev.somnus.app.audio.Mix
 import dev.somnus.app.audio.Sound
 import dev.somnus.app.audio.availableSounds
 import dev.somnus.app.data.MixRepository
+import dev.somnus.app.data.SettingsRepository
 import dev.somnus.app.audio.VolumeCurve
 import dev.somnus.app.data.PRESETS
 import dev.somnus.app.data.SavedMix
@@ -56,11 +57,13 @@ fun MixerScreen(
 ) {
     val context = LocalContext.current
     val repository = remember { MixRepository.get(context) }
+    val settings = remember { SettingsRepository.get(context) }
     val available = remember { availableSounds(context) }
 
     val mix by repository.currentMix.collectAsStateWithLifecycle()
     val masterVolume by repository.masterVolume.collectAsStateWithLifecycle()
     val effects by repository.effects.collectAsStateWithLifecycle()
+    val beta by settings.beta.collectAsStateWithLifecycle()
     val savedMixes by repository.savedMixes.collectAsStateWithLifecycle()
 
     val (playbackState, togglePlayback) = rememberPlaybackController()
@@ -113,12 +116,16 @@ fun MixerScreen(
                 }
             }
 
-            item {
-                EffectsControl(
-                    effects = effects,
-                    onChange = { repository.setEffects(it) },
-                    modifier = Modifier.padding(top = 8.dp),
-                )
+            // PlaybackService neutralises the effects when beta is off, so
+            // hiding the section here does not leave them silently applied.
+            if (beta) {
+                item {
+                    EffectsControl(
+                        effects = effects,
+                        onChange = { repository.setEffects(it) },
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
             }
 
             item {

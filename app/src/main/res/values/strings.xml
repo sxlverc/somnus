@@ -88,6 +88,16 @@
     <string name="credits_by">by %1$s</string>
     <string name="credits_generated">Brown and pink noise are generated on the device and are not recordings, so they have no source to credit.</string>
 
+    <!-- Beta -->
+    <string name="settings_beta">Beta</string>
+    <string name="settings_beta_toggle">Beta features</string>
+    <string name="settings_beta_explain">Take the new things early: pre-release versions from the update check, and the features below. They work, but they are not finished, and a sleep app that misbehaves costs you a night. Leave this off to stay on stable.</string>
+    <string name="settings_beta_includes">In beta right now</string>
+    <string name="settings_beta_none">Nothing is in beta at the moment. The switch still puts you on pre-release versions.</string>
+    <string name="settings_beta_downgrade">Turning this off leaves the version you already have; the next stable release takes over from it.</string>
+    <string name="beta_effects">Where you are</string>
+    <string name="beta_effects_explain">Closed in, distance and room, applied to the whole mix. The amounts were worked out on paper rather than by ear, so the room in particular may be wrong.</string>
+
     <!-- Updates -->
     <string name="update_available">Somnus %1$s is available</string>
     <string name="update_install">Update</string>

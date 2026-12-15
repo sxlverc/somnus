@@ -68,10 +68,14 @@ is contacted to make sound. With the phone in flight mode the app behaves
 exactly as it does online.
 
 `INTERNET` exists for one thing only, the update check in
-`dev.somnus.app.update`. It runs when the app is opened, at most once a day,
+`dev.somnus.app.update`. It runs when the app is opened, at most twice a day,
 never from a background service and never during playback. It is an
 unauthenticated GET of this repository's public release list, with a generic
 User-Agent; nothing about the device, the saved mixes or the user is sent.
+
+The beta switch changes which of two public endpoints is asked - the single
+latest release, or the release list - and nothing else. It does not change
+what is sent, which is nothing either way.
 
 The check can be turned off in Settings. That setting gates the request
 itself, not just the dialog, so with it off the app makes no network calls at
@@ -115,6 +119,37 @@ keystore nor its password is in git.
 
 Without `keystore.properties` the project still builds; the release APK is
 simply unsigned. Anyone who clones the repository can work on it.
+
+## Beta releases
+
+Somnus has one beta switch, in Settings, and it does two things: update checks
+start accepting pre-releases, and the features listed in `BetaFeature` appear
+in the app. Promoting a feature is deleting its entry from that enum and
+dropping the one `beta` check that reads it.
+
+To publish a beta, tag it with a pre-release suffix and mark the GitHub
+release as a pre-release:
+
+```fish
+git tag v0.7.0-beta.1
+git push origin v0.7.0-beta.1
+```
+
+`versionName` has to carry the suffix too, because `release.yml` refuses to
+publish a tag that disagrees with it.
+
+**Give every published build its own `versionCode`, betas included, in
+order.** Android refuses to install an APK whose `versionCode` is below the
+installed one, so a beta numbered above the stable release that follows it
+strands everyone who installed it: the updater offers the release, the system
+installer rejects it, and the only way out is uninstalling and losing the
+saved mixes. The version *names* are compared by semantic-version precedence,
+so `0.7.0` correctly supersedes `0.7.0-beta.1`; nothing makes the codes behave,
+so they are a convention to keep by hand.
+
+A beta is also the only way a release reaches anyone with the switch off
+early, which is the point: stable users are never offered it, and the release
+list request is made only by those who asked for it.
 
 The release build is minified and resource-shrunk with R8. Media3 uses
 reflection in places, so after a dependency bump, check that the release build

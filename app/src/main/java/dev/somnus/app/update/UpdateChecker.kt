@@ -19,7 +19,9 @@ data class AvailableUpdate(
 private data class GhAsset(
     val name: String,
     @SerialName("browser_download_url") val downloadUrl: String,
-)
+) {
+    val isApk: Boolean get() = name.endsWith(".apk", ignoreCase = true)
+}
 
 @Serializable
 private data class GhRelease(
@@ -36,11 +38,12 @@ private data class GhRelease(
  * This is the one place the app touches the network, and it is worth being
  * explicit about what that costs. Somnus was built with no INTERNET
  * permission at all; adding an updater gives that up. The limits kept in
- * exchange: it runs only when the app is opened, at most once a day, never
+ * exchange: it runs only when the app is opened, at most twice a day, never
  * from a background service and never during playback, and it talks to one
- * public endpoint and nothing else. Nothing about the device, the mixes or
- * the user is sent - it is an unauthenticated GET of a public release list,
- * with a generic User-Agent.
+ * public endpoint and nothing else - two, counting the release list the beta
+ * channel reads instead. Nothing about the device, the mixes or the user is
+ * sent either way: it is an unauthenticated GET of public release data, with
+ * a generic User-Agent.
  *
  * Every failure is silent and simply means "no update". A sleep app must
  * keep working on a phone in flight mode.
@@ -61,33 +64,66 @@ sealed interface CheckResult {
 
 object UpdateChecker {
 
+    /** GitHub's "latest" is defined as the newest release that is not a pre-release. */
     private const val LATEST_RELEASE_URL =
         "https://api.github.com/repos/sxlverc/somnus/releases/latest"
 
+    /**
+     * The release list, used only on the beta channel.
+     *
+     * A list rather than "latest" because "latest" is exactly the thing a beta
+     * user is asking to look past. Twenty is far more history than an updater
+     * needs and still one request.
+     */
+    private const val RELEASES_URL =
+        "https://api.github.com/repos/sxlverc/somnus/releases?per_page=20"
+
     private val json = Json { ignoreUnknownKeys = true }
 
-    suspend fun check(currentVersion: String): CheckResult = withContext(Dispatchers.IO) {
-        val body = runCatching { fetch(LATEST_RELEASE_URL) }.getOrNull()
+    /**
+     * @param includePrereleases the beta channel. Off, this asks for the one
+     *   release GitHub calls latest, exactly as it always has. On, it reads
+     *   the release list and picks the highest version in it, pre-releases
+     *   included.
+     */
+    suspend fun check(
+        currentVersion: String,
+        includePrereleases: Boolean = false,
+    ): CheckResult = withContext(Dispatchers.IO) {
+        val url = if (includePrereleases) RELEASES_URL else LATEST_RELEASE_URL
+        val body = runCatching { fetch(url) }.getOrNull()
             ?: return@withContext CheckResult.Failed
-        val release = runCatching { json.decodeFromString<GhRelease>(body) }.getOrNull()
-            ?: return@withContext CheckResult.Failed
+        val releases = runCatching {
+            if (includePrereleases) {
+                json.decodeFromString<List<GhRelease>>(body)
+            } else {
+                listOf(json.decodeFromString<GhRelease>(body))
+            }
+        }.getOrNull() ?: return@withContext CheckResult.Failed
 
         // Reaching GitHub and being told there is nothing new is a real
         // answer, so these are UpToDate rather than Failed: the difference
         // decides whether the next check is allowed to happen soon.
-        if (release.draft || release.prerelease) return@withContext CheckResult.UpToDate
+        val best = releases
+            .filterNot { it.draft }
+            .filter { includePrereleases || !it.prerelease }
+            .filter { release -> release.assets.any { it.isApk } }
+            // By version rather than by the order GitHub returned, which is by
+            // publication date: a patch to an older line published after a
+            // newer release would otherwise look like the newest thing there.
+            .maxWithOrNull { a, b -> compareVersions(a.tag, b.tag) }
+            ?: return@withContext CheckResult.UpToDate
 
-        val version = release.tag.removePrefix("v")
+        val version = best.tag.removePrefix("v")
         if (!isNewer(version, currentVersion)) return@withContext CheckResult.UpToDate
 
-        val apk = release.assets.firstOrNull { it.name.endsWith(".apk", ignoreCase = true) }
-            ?: return@withContext CheckResult.UpToDate
+        val apk = best.assets.first { it.isApk }
 
         CheckResult.Update(
             AvailableUpdate(
                 version = version,
                 apkUrl = apk.downloadUrl,
-                notes = release.body.trim(),
+                notes = best.body.trim(),
             ),
         )
     }
@@ -115,19 +151,70 @@ object UpdateChecker {
      * String comparison would make 0.10.0 look older than 0.9.0, which is
      * exactly the point at which an updater silently stops offering updates.
      */
-    fun isNewer(candidate: String, current: String): Boolean {
-        fun parts(v: String) = v.removePrefix("v")
-            .takeWhile { it.isDigit() || it == '.' }
-            .split('.')
-            .map { it.toIntOrNull() ?: 0 }
+    fun isNewer(candidate: String, current: String): Boolean =
+        compareVersions(candidate, current) > 0
 
-        val new = parts(candidate)
-        val old = parts(current)
-        for (i in 0 until maxOf(new.size, old.size)) {
-            val a = new.getOrElse(i) { 0 }
-            val b = old.getOrElse(i) { 0 }
-            if (a != b) return a > b
+    /**
+     * Semantic-version precedence, negative when [a] is the older of the two.
+     *
+     * The numbers decide it, and a pre-release loses a tie against the plain
+     * version it leads up to: 0.7.0-beta.1 is older than 0.7.0. Without that
+     * rule the beta channel would be a trap. This used to read the version by
+     * taking digits and dots until it hit something else, which turned
+     * 0.7.0-beta.1 into 0.7.0 - equal to the release, therefore not an
+     * update - so everyone who tried a beta would sit on it for a whole
+     * version, never offered the stable build that followed it.
+     */
+    private fun compareVersions(a: String, b: String): Int {
+        val (aNumbers, aPre) = parse(a)
+        val (bNumbers, bPre) = parse(b)
+
+        for (i in 0 until maxOf(aNumbers.size, bNumbers.size)) {
+            // A missing field is a zero, so 1.0 and 1.0.0 are the same version.
+            val x = aNumbers.getOrElse(i) { 0 }
+            val y = bNumbers.getOrElse(i) { 0 }
+            if (x != y) return x.compareTo(y)
         }
-        return false
+
+        return when {
+            aPre.isEmpty() && bPre.isEmpty() -> 0
+            aPre.isEmpty() -> 1
+            bPre.isEmpty() -> -1
+            else -> comparePrerelease(aPre, bPre)
+        }
+    }
+
+    /** Split "v1.2.3-beta.4+build" into [1, 2, 3] and ["beta", "4"]. */
+    private fun parse(version: String): Pair<List<Int>, List<String>> {
+        // Build metadata carries no precedence at all, so it goes first.
+        val v = version.removePrefix("v").substringBefore('+')
+        val numbers = v.substringBefore('-').split('.').map { it.toIntOrNull() ?: 0 }
+        val pre = v.substringAfter('-', "")
+        return numbers to if (pre.isEmpty()) emptyList() else pre.split('.')
+    }
+
+    /**
+     * Compare pre-release identifiers field by field.
+     *
+     * Numeric fields compare as numbers, for the same reason the version does:
+     * beta.10 must come after beta.9. Where one is numeric and the other is
+     * not, the number is the earlier, and a version that runs out of fields
+     * first is the earlier of the two - alpha.1 precedes alpha.1.1.
+     */
+    private fun comparePrerelease(a: List<String>, b: List<String>): Int {
+        for (i in 0 until maxOf(a.size, b.size)) {
+            val x = a.getOrNull(i) ?: return -1
+            val y = b.getOrNull(i) ?: return 1
+            val xNumber = x.toIntOrNull()
+            val yNumber = y.toIntOrNull()
+            val order = when {
+                xNumber != null && yNumber != null -> xNumber.compareTo(yNumber)
+                xNumber != null -> -1
+                yNumber != null -> 1
+                else -> x.compareTo(y)
+            }
+            if (order != 0) return order
+        }
+        return 0
     }
 }

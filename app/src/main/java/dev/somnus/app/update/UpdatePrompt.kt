@@ -68,7 +68,7 @@ private object UpdatePrefs {
  * Deliberately a prompt rather than a silent background update. Somnus is
  * the app someone falls asleep to; it should never change itself underneath
  * her, and an update that replaced the running app mid-playback would stop
- * the sound. So the check happens at most once a day when the app is opened,
+ * the sound. So the check happens at most twice a day when the app is opened,
  * the download only starts if she says yes, and the install is handed to
  * Android's own installer so the final confirmation is the system's.
  *
@@ -81,13 +81,20 @@ fun UpdatePrompt() {
     var update by remember { mutableStateOf<AvailableUpdate?>(null) }
 
     LaunchedEffect(Unit) {
+        val settings = SettingsRepository.get(context)
+        // The settings are read from disk asynchronously and start at their
+        // defaults, and the default here is on. Asking before they have
+        // arrived would make the request that someone had turned off.
+        settings.awaitRestored()
+
         // Turning the setting off must mean exactly that: no request at all,
         // which is the only way to get the app's original offline behaviour
         // back once INTERNET exists in the manifest.
-        if (!SettingsRepository.get(context).autoCheckUpdates.value) return@LaunchedEffect
+        if (!settings.autoCheckUpdates.value) return@LaunchedEffect
         if (!UpdatePrefs.shouldCheck(context)) return@LaunchedEffect
 
-        when (val result = UpdateChecker.check(BuildConfig.VERSION_NAME)) {
+        val result = UpdateChecker.check(BuildConfig.VERSION_NAME, settings.beta.value)
+        when (result) {
             // Only an answer from GitHub closes the window. A check that
             // could not reach the network has learned nothing, and must not
             // stop the next attempt from trying.

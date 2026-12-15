@@ -54,4 +54,73 @@ class UpdateCheckerTest {
         assertFalse(isNewer("not-a-version", "0.1.0"))
         assertTrue(isNewer("0.2.0-beta", "0.1.0"))
     }
+
+    // ------------------------------------------------- the beta channel
+
+    @Test
+    fun `a stable release supersedes the beta that led to it`() {
+        // The trap the beta channel would otherwise be. Reading the version by
+        // taking digits and dots until something else turned 0.7.0-beta.1 into
+        // 0.7.0 - equal to the release, so not an update - and anyone who
+        // tried one beta would sit on it until the version after next.
+        assertTrue(isNewer("0.7.0", "0.7.0-beta.1"))
+        assertTrue(isNewer("0.7.0", "0.7.0-rc.2"))
+    }
+
+    @Test
+    fun `a beta never replaces the finished version of itself`() {
+        assertFalse(isNewer("0.7.0-beta.1", "0.7.0"))
+    }
+
+    @Test
+    fun `later betas of the same version are offered`() {
+        assertTrue(isNewer("0.7.0-beta.2", "0.7.0-beta.1"))
+        assertFalse(isNewer("0.7.0-beta.1", "0.7.0-beta.2"))
+    }
+
+    @Test
+    fun `beta numbers compare numerically too`() {
+        // Same bug as 0.10.0 against 0.9.0, one level down, and it bites after
+        // nine betas rather than after nine releases - so sooner, in practice.
+        assertTrue(isNewer("0.7.0-beta.10", "0.7.0-beta.9"))
+        assertFalse(isNewer("0.7.0-beta.9", "0.7.0-beta.10"))
+    }
+
+    @Test
+    fun `a beta of a higher version still wins`() {
+        // Someone on the beta channel asked for the newest thing, even unfinished.
+        assertTrue(isNewer("0.8.0-beta.1", "0.7.0"))
+        assertFalse(isNewer("0.7.0", "0.8.0-beta.1"))
+    }
+
+    @Test
+    fun `named stages order as text when they are not numbers`() {
+        assertTrue(isNewer("0.7.0-beta", "0.7.0-alpha"))
+        assertTrue(isNewer("0.7.0-rc", "0.7.0-beta"))
+        assertFalse(isNewer("0.7.0-alpha", "0.7.0-beta"))
+    }
+
+    @Test
+    fun `a numbered stage precedes a named one, and fewer fields precede more`() {
+        // Semver's rule, worth pinning: the shorter is the earlier when every
+        // field they share is equal.
+        assertTrue(isNewer("0.7.0-beta.1.1", "0.7.0-beta.1"))
+        assertFalse(isNewer("0.7.0-beta.1", "0.7.0-beta.1.1"))
+    }
+
+    @Test
+    fun `build metadata carries no weight`() {
+        // Two builds of the same source are the same version.
+        assertFalse(isNewer("0.7.0+2", "0.7.0+1"))
+        assertFalse(isNewer("0.7.0+1", "0.7.0"))
+        assertTrue(isNewer("0.7.1+1", "0.7.0+9"))
+    }
+
+    @Test
+    fun `the plain releases still compare as they always did`() {
+        // The beta rules must not have changed the ordinary case.
+        assertTrue(isNewer("0.6.0", "0.5.0"))
+        assertFalse(isNewer("0.5.0", "0.6.0"))
+        assertFalse(isNewer("0.6.0", "0.6.0"))
+    }
 }
