@@ -127,8 +127,7 @@ start accepting pre-releases, and the features listed in `BetaFeature` appear
 in the app. Promoting a feature is deleting its entry from that enum and
 dropping the one `beta` check that reads it.
 
-To publish a beta, tag it with a pre-release suffix and mark the GitHub
-release as a pre-release:
+To publish a beta, tag it with a pre-release suffix:
 
 ```fish
 git tag v0.7.0-beta.1
@@ -136,7 +135,18 @@ git push origin v0.7.0-beta.1
 ```
 
 `versionName` has to carry the suffix too, because `release.yml` refuses to
-publish a tag that disagrees with it.
+publish a tag that disagrees with it. That equality is also what makes the
+suffix the only declaration a beta needs: `release.yml` reads it and marks the
+GitHub release as a pre-release itself, so nothing has to be remembered at
+publish time. It matters that this is not a checkbox anybody can forget.
+GitHub defines `/releases/latest` as the newest release that is *not* a
+pre-release, and that endpoint is the only one a stable install ever asks, so
+an unmarked beta would be offered to exactly the people who turned the switch
+off - and the `versionCode` rule below means some of them could not go back.
+
+A beta needs its own `CHANGELOG.md` section, headed with the full version
+including the suffix (`## [0.7.0-beta.1]`); the release fails without one,
+the same as for any other version.
 
 **Give every published build its own `versionCode`, betas included, in
 order.** Android refuses to install an APK whose `versionCode` is below the
