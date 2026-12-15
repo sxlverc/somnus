@@ -8,6 +8,33 @@ different to use, not what the diff touched.
 Keep the newest version at the top, as `## [x.y.z]`. The release workflow
 takes everything between that heading and the next one.
 
+## [0.6.0]
+
+- **Beta, if you want it.** A switch in Settings hands you the unfinished
+  things: pre-release versions from the update check, and any feature still
+  being worked on. Leave it off and nothing changes - Somnus stays on stable
+  releases and shows only finished features. Settings names what is in beta
+  at any moment rather than asking you to accept an unknown amount of risk,
+  and it can be turned off again as easily as on.
+- **Where you are listening from, in beta.** Somnus could already make a mix
+  sound as though you were hearing it from inside a car, but only by switching
+  the car on, which also meant hearing the engine. Three controls now colour
+  the whole mix, whatever happens to be in it. **Closed in** muffles
+  everything the way a windscreen does. **Distance** moves the mix to the
+  other side of the room: quieter, duller and narrower between the ears,
+  which is what distance sounds like, rather than simply turned down.
+  **Room** adds the reflections of a larger space.
+- Those three are remembered from one night to the next, and they belong to
+  you rather than to a mix, so switching every sound off and starting again
+  does not put you back outside. They are in beta because their amounts were
+  worked out on paper rather than by ear.
+- Nudging a sound's volume while the sleep timer was fading out no longer
+  snaps that sound back to full volume.
+- An update check could previously run before Somnus had finished reading
+  your settings, so a check you had switched off could still reach the
+  network once, in the first moments after opening the app. It now waits for
+  the setting before deciding.
+
 ## [0.5.0]
 
 - **Checking for updates by hand now offers the update.** Previously it told

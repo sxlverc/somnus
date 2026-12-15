@@ -10,6 +10,7 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.SimpleBasePlayer
+import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.audio.AudioSink
@@ -61,9 +62,29 @@ class MixPlayer(
         val sound: Sound,
         val player: ExoPlayer,
         var volume: Float,
-        /** This layer's own low-pass, used to place it outside an enclosing sound. */
-        val muffle: MuffleProcessor,
+        val chain: LayerChain,
     )
+
+    /**
+     * One layer's processing, in signal order.
+     *
+     * Muffle first, then the room, then the width: you hear a sound through
+     * whatever is in the way, the room reflects what got through, and how far
+     * away all of that is decides how much the two ears disagree about it.
+     * Reversing any pair is audible - reverberating before muffling puts the
+     * room outside the car rather than the car inside the room.
+     *
+     * Each layer needs its own instances. The amounts differ per layer, and
+     * an enclosing sound has to stay unmuffled while everything around it is
+     * filtered, so these cannot be shared across the mix.
+     */
+    private class LayerChain {
+        val muffle = MuffleProcessor()
+        val reverb = ReverbProcessor()
+        val width = StereoWidthProcessor()
+
+        val processors: Array<AudioProcessor> = arrayOf(muffle, reverb, width)
+    }
 
     private val audioManager = context.getSystemService(AudioManager::class.java)
     private val focus = AudioFocusHolder(audioManager, ::onFocusChanged)
@@ -93,6 +114,19 @@ class MixPlayer(
         set(value) {
             field = value.coerceIn(0f, 1f)
             applyVolumes()
+        }
+
+    /**
+     * Mix-wide processing. Not a layer, so it survives sounds coming and
+     * going: being in a tent does not stop being true because the fire was
+     * switched off.
+     */
+    var effects: Effects = Effects.NONE
+        set(value) {
+            val clamped = value.coerced()
+            if (clamped == field) return
+            field = clamped
+            applyEffects()
         }
 
     /** Set while focus is lost transiently, so we know whether to resume. */
@@ -232,10 +266,11 @@ class MixPlayer(
     fun setLayerVolume(sound: Sound, volume: Float) {
         val clamped = volume.coerceIn(0f, 1f)
         mix = Mix(mix.layers.map { if (it.sound == sound) it.copy(volume = clamped) else it })
-        layers[sound]?.let {
-            it.volume = clamped
-            it.player.volume = clamped * masterVolume
-        }
+        layers[sound]?.volume = clamped
+        // Through applyVolumes rather than by writing the player's volume
+        // here: that skipped the sleep-timer fade, so nudging a slider during
+        // a fade-out restored that layer to full volume.
+        applyVolumes()
         // An enclosing sound's slider also sets how enclosed the listener is.
         if (sound.enclosure > 0f) applyMuffle()
         invalidateState()
@@ -256,17 +291,16 @@ class MixPlayer(
         wanted.forEach { (sound, layer) ->
             val existing = layers[sound]
             if (existing == null) {
-                val muffle = MuffleProcessor()
-                layers[sound] = LayerPlayer(sound, createPlayer(sound, muffle), layer.volume, muffle)
+                val chain = LayerChain()
+                layers[sound] = LayerPlayer(sound, createPlayer(sound, chain), layer.volume, chain)
             } else {
                 existing.volume = layer.volume
             }
         }
-        applyVolumes()
-        applyMuffle()
+        applyEffects()
     }
 
-    private fun createPlayer(sound: Sound, muffle: MuffleProcessor): ExoPlayer {
+    private fun createPlayer(sound: Sound, chain: LayerChain): ExoPlayer {
         val dataSourceFactory = if (sound.noise != null) {
             NoiseDataSource.Factory()
         } else {
@@ -275,9 +309,9 @@ class MixPlayer(
         val uri = sound.noise?.let { noiseUri(it) }
             ?: android.net.Uri.parse("asset:///${sound.assetPath}")
 
-        // The muffle filter has to live inside this layer's own audio sink:
-        // each layer needs its own amount, and an enclosing sound must stay dry
-        // while everything around it is filtered.
+        // The chain has to live inside this layer's own audio sink: each layer
+        // needs its own amounts, and an enclosing sound must stay dry while
+        // everything around it is filtered.
         val renderers = object : DefaultRenderersFactory(context) {
             override fun buildAudioSink(
                 context: Context,
@@ -286,7 +320,7 @@ class MixPlayer(
             ): AudioSink = DefaultAudioSink.Builder(context)
                 .setEnableFloatOutput(enableFloatOutput)
                 .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
-                .setAudioProcessors(arrayOf(muffle))
+                .setAudioProcessors(chain.processors)
                 .build()
         }
 
@@ -327,24 +361,66 @@ class MixPlayer(
         return player
     }
 
+    /** Push every part of [effects] out to the layers at once. */
+    private fun applyEffects() {
+        applyVolumes()
+        applyMuffle()
+        applyReverb()
+        applyWidth()
+    }
+
     private fun applyVolumes() {
-        layers.values.forEach { it.player.volume = it.volume * masterVolume * fadeScale }
+        // Distance drops the level as well as darkening the sound; the two
+        // together are what separates "far away" from "turned down".
+        val distanceGain = effects.distanceGain
+        layers.values.forEach {
+            it.player.volume = it.volume * masterVolume * fadeScale * distanceGain
+        }
     }
 
     /**
-     * Put every ordinary layer behind whichever enclosing sound is loudest.
+     * Put every ordinary layer behind whichever enclosure is strongest.
      *
-     * Several enclosing sounds can be on at once; you cannot be in two places,
-     * so the strongest wins rather than the amounts adding up.
+     * Three things can close the sound in: an enclosing sound such as the
+     * car, the enclosure slider, and distance, which puts the mix through a
+     * wall as well as moving it away. You cannot be in two places, so the
+     * strongest wins rather than the amounts adding up.
+     *
+     * Enclosing sounds stay exempt. The car's engine is the place you are
+     * in, not something heard through its windows, so muffling it would be
+     * muffling the room from inside the room.
      */
     private fun applyMuffle() {
-        val amount = layers.values
+        val fromSounds = layers.values
             .filter { it.sound.enclosure > 0f }
             .maxOfOrNull { it.sound.enclosure * it.volume }
             ?: 0f
+        val amount = maxOf(fromSounds, effects.enclosure, effects.distanceEnclosure)
         layers.values.forEach { layer ->
-            layer.muffle.setAmount(if (layer.sound.enclosure > 0f) 0f else amount)
+            layer.chain.muffle.setAmount(if (layer.sound.enclosure > 0f) 0f else amount)
         }
+    }
+
+    /**
+     * Put the whole mix in the same room.
+     *
+     * No exemption for enclosing sounds, unlike the muffle. The car is the
+     * thing in the way, so it is not heard through itself; it is not a room,
+     * so it is still in one.
+     */
+    private fun applyReverb() {
+        layers.values.forEach { it.chain.reverb.setAmount(effects.reverb) }
+    }
+
+    /**
+     * Narrow the image by however far away the mix is.
+     *
+     * Enclosure does not narrow anything. Being shut in changes what reaches
+     * you, not where it comes from - a car's windows muffle the rain without
+     * moving it to a point in front of you.
+     */
+    private fun applyWidth() {
+        layers.values.forEach { it.chain.width.setNarrowing(effects.distance) }
     }
 
     /**
@@ -356,6 +432,11 @@ class MixPlayer(
     private fun startAll(fadeIn: Boolean = false) {
         if (layers.isEmpty()) return
         android.util.Log.d(TAG, "startAll: ${layers.keys.map { it.id }}")
+        // Re-pushed on every start because a processor that has been reset
+        // comes back neutral: AudioProcessor.onReset clears the amount, and
+        // nothing else would put it back, so the effects would quietly go
+        // missing for that layer until the next time a slider moved.
+        applyEffects()
         if (fadeIn) beginFadeIn()
         layers.values.forEach { it.player.playWhenReady = true }
         if (playbackStartedAt == C.TIME_UNSET) {

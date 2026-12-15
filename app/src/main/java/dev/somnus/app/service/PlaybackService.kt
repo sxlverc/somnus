@@ -8,8 +8,10 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import dev.somnus.app.MainActivity
+import dev.somnus.app.audio.Effects
 import dev.somnus.app.audio.MixPlayer
 import dev.somnus.app.data.MixRepository
+import dev.somnus.app.data.SettingsRepository
 import dev.somnus.app.data.SleepTimer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -76,6 +78,23 @@ class PlaybackService : MediaSessionService() {
                 mixPlayer.volume = volume
                 mixPlayer.setMix(mix)
             }
+        }
+
+        // Separate from the mix collector above, because effects are not part
+        // of the mix: they outlast any one sound, and folding them into that
+        // combine would re-apply the whole mix every time a slider moved.
+        //
+        // Gated here rather than only in the UI, and neutralised rather than
+        // forgotten. Hiding the controls while still applying them would
+        // leave someone who left beta with a permanently muffled, distant mix
+        // and nothing on screen to explain it - the worst version of the very
+        // problem the lit header in EffectsControl exists to avoid. The stored
+        // amounts survive, so turning beta back on restores them.
+        val settings = SettingsRepository.get(this)
+        scope.launch {
+            combine(repository.effects, settings.beta) { effects, beta ->
+                if (beta) effects else Effects.NONE
+            }.collect { mixPlayer.effects = it }
         }
 
         scope.launch { runSleepTimer(mixPlayer) }

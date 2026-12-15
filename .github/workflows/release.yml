@@ -30,8 +30,14 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Check the tag matches the app's versionName
+        id: version
         # A release whose tag and in-app version disagree makes the updater
         # lie about what is installed, so fail loudly rather than ship it.
+        #
+        # This is also where a pre-release is recognised, by the semantic
+        # version suffix and nothing else, so the tag is the single place a
+        # beta is declared. Because the tag and versionName must be equal, a
+        # beta cannot be published without the app knowing it is one.
         run: |
           tag="${GITHUB_REF_NAME#v}"
           version=$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts)
@@ -39,7 +45,12 @@ jobs:
             echo "tag $tag does not match versionName $version" >&2
             exit 1
           fi
-          echo "releasing $version"
+          case "$version" in
+            *-*) prerelease=true ;;
+            *)   prerelease=false ;;
+          esac
+          echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
+          echo "releasing $version (prerelease=$prerelease)"
 
       - name: Restore the signing keystore
         env:
@@ -103,4 +114,10 @@ jobs:
           body: ${{ steps.notes.outputs.body }}
           generate_release_notes: false
           draft: false
-          prerelease: false
+          # Not hardcoded. GitHub defines /releases/latest as the newest
+          # release that is not a pre-release, and that endpoint is the only
+          # one a stable install ever asks. Publishing a beta unmarked would
+          # make it "latest" and offer it to everyone who has the beta switch
+          # off - the precise opposite of what that switch promises - and the
+          # versionCode ordering means some of them could not go back.
+          prerelease: ${{ steps.version.outputs.prerelease }}

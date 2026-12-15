@@ -40,6 +40,7 @@ import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.somnus.app.BuildConfig
 import dev.somnus.app.R
+import dev.somnus.app.data.BetaFeature
 import dev.somnus.app.data.SettingsRepository
 import dev.somnus.app.data.loadCredits
 import dev.somnus.app.ui.theme.Accent
@@ -65,6 +66,7 @@ fun SettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val accent by settings.accent.collectAsStateWithLifecycle()
     val fadeIn by settings.fadeInSeconds.collectAsStateWithLifecycle()
     val autoUpdates by settings.autoCheckUpdates.collectAsStateWithLifecycle()
+    val beta by settings.beta.collectAsStateWithLifecycle()
 
     var checking by remember { mutableStateOf(false) }
     // The outcome is kept as a value and turned into text when drawn, so
@@ -176,7 +178,7 @@ fun SettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                     checking = true
                     lastCheck = null
                     scope.launch {
-                        val result = UpdateChecker.check(BuildConfig.VERSION_NAME)
+                        val result = UpdateChecker.check(BuildConfig.VERSION_NAME, beta)
                         lastCheck = result
                         checking = false
                         if (result is CheckResult.Update) offered = result.update
@@ -215,6 +217,83 @@ fun SettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+            }
+            Spacer(Modifier.height(20.dp))
+        }
+
+        // ------------------------------------------------------------ beta
+        item { SectionHeading(stringResource(R.string.settings_beta)) }
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                    Text(
+                        stringResource(R.string.settings_beta_toggle),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        stringResource(R.string.settings_beta_explain),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = beta,
+                    onCheckedChange = { settings.setBeta(it) },
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = MaterialTheme.colorScheme.primary,
+                        checkedTrackColor = MaterialTheme.colorScheme.primaryContainer,
+                    ),
+                )
+            }
+
+            // Named rather than implied. Asking someone to accept an unknown
+            // amount of risk is not a choice they can actually make.
+            Spacer(Modifier.height(8.dp))
+            if (BetaFeature.all.isEmpty()) {
+                Text(
+                    stringResource(R.string.settings_beta_none),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                Text(
+                    stringResource(R.string.settings_beta_includes).uppercase(),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                )
+                BetaFeature.all.forEach { feature ->
+                    Column(modifier = Modifier.padding(top = 8.dp)) {
+                        Text(
+                            stringResource(feature.labelRes),
+                            style = MaterialTheme.typography.bodyLarge,
+                            // Lit only when it is actually switched on, so the
+                            // list reads as what you have, not just what exists.
+                            color = if (beta) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            },
+                        )
+                        Text(
+                            stringResource(feature.explainRes),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+            if (beta) {
+                Text(
+                    stringResource(R.string.settings_beta_downgrade),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 12.dp),
+                )
             }
             Spacer(Modifier.height(20.dp))
         }
