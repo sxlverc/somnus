@@ -8,6 +8,22 @@ different to use, not what the diff touched.
 Keep the newest version at the top, as `## [x.y.z]`. The release workflow
 takes everything between that heading and the next one.
 
+## [0.6.0]
+
+- **Where you are listening from is now yours to set.** Somnus could already
+  make a mix sound as though you were hearing it from inside a car, but only by
+  switching the car on, which also meant hearing the engine. Three controls
+  under the sounds now colour the whole mix, whatever happens to be in it.
+- **Closed in** muffles everything the way a windscreen does. **Distance**
+  moves the mix to the other side of the room: quieter, duller and narrower
+  between the ears, which is what distance sounds like, rather than simply
+  turned down. **Room** adds the reflections of a larger space.
+- These belong to you rather than to a mix, so switching every sound off and
+  starting again does not put you back outside, and they are remembered from
+  one night to the next.
+- Nudging a sound's volume while the sleep timer was fading out no longer
+  snaps that sound back to full volume.
+
 ## [0.5.0]
 
 - **Checking for updates by hand now offers the update.** Previously it told

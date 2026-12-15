@@ -60,6 +60,7 @@ fun MixerScreen(
 
     val mix by repository.currentMix.collectAsStateWithLifecycle()
     val masterVolume by repository.masterVolume.collectAsStateWithLifecycle()
+    val effects by repository.effects.collectAsStateWithLifecycle()
     val savedMixes by repository.savedMixes.collectAsStateWithLifecycle()
 
     val (playbackState, togglePlayback) = rememberPlaybackController()
@@ -110,6 +111,14 @@ fun MixerScreen(
                     }
                     if (pair.size == 1) Spacer(Modifier.weight(1f))
                 }
+            }
+
+            item {
+                EffectsControl(
+                    effects = effects,
+                    onChange = { repository.setEffects(it) },
+                    modifier = Modifier.padding(top = 8.dp),
+                )
             }
 
             item {

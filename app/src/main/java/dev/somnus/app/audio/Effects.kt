@@ -55,7 +55,36 @@ data class Effects(
         reverb = reverb.coerceIn(0f, 1f),
     )
 
+    /**
+     * How much of the enclosure filter [distance] brings with it.
+     *
+     * Moving away puts air, and usually a wall, between you and the source,
+     * so distance is partly enclosure. Not wholly: something in the next room
+     * is dulled but not as closed-in as being inside a car, and taking
+     * distance all the way to the enclosed extreme would leave no room to be
+     * both at once.
+     */
+    val distanceEnclosure: Float
+        get() = distance.coerceIn(0f, 1f) * DISTANCE_ENCLOSURE
+
+    /**
+     * The level [distance] leaves, as a fraction of the original.
+     *
+     * Stops short of silence: distance should move the mix to the far side of
+     * the room, not out of the building. Past about this much the level alone
+     * decides whether anything is audible, which makes the top of the control
+     * useless.
+     */
+    val distanceGain: Float
+        get() = 1f - distance.coerceIn(0f, 1f) * DISTANCE_ATTENUATION
+
     companion object {
         val NONE = Effects()
+
+        /** See [distanceEnclosure]. */
+        const val DISTANCE_ENCLOSURE = 0.7f
+
+        /** See [distanceGain]. */
+        const val DISTANCE_ATTENUATION = 0.65f
     }
 }

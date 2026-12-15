@@ -78,6 +78,13 @@ class PlaybackService : MediaSessionService() {
             }
         }
 
+        // Separate from the mix collector above, because effects are not part
+        // of the mix: they outlast any one sound, and folding them into that
+        // combine would re-apply the whole mix every time a slider moved.
+        scope.launch {
+            repository.effects.collect { mixPlayer.effects = it }
+        }
+
         scope.launch { runSleepTimer(mixPlayer) }
     }
 

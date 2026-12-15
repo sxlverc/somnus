@@ -54,6 +54,14 @@
     <string name="sleep_timer_set">Set</string>
     <string name="sounds">Sounds</string>
 
+    <!-- Effects -->
+    <string name="effects">Where you are</string>
+    <string name="effect_enclosure">Closed in</string>
+    <string name="effect_distance">Distance</string>
+    <string name="effect_reverb">Room</string>
+    <string name="effects_reset">Reset</string>
+    <string name="effects_explain">Applies to the whole mix, not to one sound. Closing in muffles it as a car does; distance moves it across the room; room adds the reflections of a larger space.</string>
+
     <!-- Settings -->
     <string name="settings">Settings</string>
     <string name="back">Back</string>
