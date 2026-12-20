@@ -18,11 +18,11 @@ internal const val BYTES_PER_FRAME = CHANNEL_COUNT * BYTES_PER_SAMPLE
 fun noiseUri(kind: NoiseKind): Uri =
     Uri.parse("$NOISE_SCHEME://${kind.name.lowercase()}")
 
+// The inverse of noiseUri. Unknown names fall back to brown, as they always
+// have, so a stale URI still plays something sensible.
 private fun kindFromUri(uri: Uri): NoiseKind =
-    when (uri.authority?.uppercase()) {
-        NoiseKind.PINK.name -> NoiseKind.PINK
-        else -> NoiseKind.BROWN
-    }
+    NoiseKind.entries.firstOrNull { it.name.lowercase() == uri.authority?.lowercase() }
+        ?: NoiseKind.BROWN
 
 /**
  * An endless [DataSource] that synthesises noise on demand, presented to

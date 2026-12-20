@@ -20,6 +20,10 @@
     <string name="sound_crickets">Crickets</string>
     <string name="sound_brown_noise">Brown noise</string>
     <string name="sound_pink_noise">Pink noise</string>
+    <string name="sound_deep_brown_noise">Deep brown noise</string>
+    <string name="sound_green_noise">Green noise</string>
+    <string name="sound_grey_noise">Grey noise</string>
+    <string name="sound_white_noise">White noise</string>
 
     <!-- Playback -->
     <string name="play">Play</string>

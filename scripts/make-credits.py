@@ -28,8 +28,11 @@ def normalise(cat, d):
             "author": d.get("username", "?"),
             "page": d.get("url") or f"https://freesound.org/s/{d.get('id')}/",
             "seconds": d.get("duration"),
+            # Freesound reports bitdepth 0 for a lossy original, which has
+            # no such thing. Say nothing rather than "0-bit".
             "detail": (f"{d.get('samplerate', 0) / 1000:.1f} kHz / "
-                       f"{d.get('bitdepth', '?')}-bit / {d.get('channels', '?')} ch "
+                       + (f"{d['bitdepth']}-bit / " if d.get("bitdepth") else "")
+                       + f"{d.get('channels', '?')} ch "
                        f"{(d.get('type') or '').upper()}"),
             "source": "Freesound (original)",
         }
@@ -58,8 +61,8 @@ def main():
         "CC0 requires no attribution; these credits are given anyway, out of respect",
         "for the people who made the recordings.",
         "",
-        "Sources are trimmed, loudness-matched to a common target and cross-faded into",
-        "seamless loops by `scripts/process-sounds.sh`, so the shipped files differ",
+        "Sources are trimmed, cross-faded into seamless loops and brought to a common",
+        "level by `scripts/process-sounds.sh`, so the shipped files differ",
         "substantially from the originals linked below.",
         "",
         "| Sound | Recording | By | Source | Original |",
@@ -86,9 +89,14 @@ def main():
         "```sh",
         "python3 scripts/freesound.py login        # once, interactive",
         "python3 scripts/freesound.py fetch rain:321227 ...",
-        "./scripts/process-sounds.sh               # raw-sounds/ -> assets",
+        "./scripts/process-sounds.sh               # raw-sounds/ -> assets, then verifies",
         "python3 scripts/make-credits.py           # this file",
         "```",
+        "",
+        "Without the originals, `scripts/remaster-assets.py` repairs and re-levels",
+        "the shipped loops in place, from a pinned revision so it is safe to re-run.",
+        "Either way, `python3 scripts/verify-sounds.py` is the check that the result",
+        "is fit to ship; CI runs it on every change.",
     ]
     (ROOT / "CREDITS.md").write_text("\n".join(out) + "\n")
 

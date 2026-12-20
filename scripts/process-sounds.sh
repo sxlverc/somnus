@@ -15,24 +15,25 @@
 #    uncorrelated noise, so two linear fades summing to 1.0 in amplitude would
 #    dip ~3 dB in the middle of every wrap. qsin keeps perceived level flat.
 #
-# 2. LOUDNESS MATCHING, PEAK-CLAMPED. Sounds are normalised toward a common
-#    integrated loudness so two layers at the same slider position sound
-#    equally loud. The gain is computed once and applied as a constant, because
-#    any dynamic gain would ride up and down and wreck the cross-fade seam.
+# 2. EVERYTHING AFTER THE LOOP is done by scripts/remaster-assets.py, which
+#    this hands a lossless loop to: crest control, levelling and limiting,
+#    then the Opus encode. One implementation, shared with the repair path,
+#    so a sound comes out the same however it was produced.
 #
-#    The clamp matters. Thunder measures -30.9 LUFS integrated but already
-#    peaks at -2.1 dBTP: a 29 dB crest factor. Pushing it to -20 LUFS would
-#    need +10.9 dB and drive peaks to +8.8 dBTP. ffmpeg's loudnorm silently
-#    abandons linear mode in that situation and compresses instead, which both
-#    squashes the drama out of a thunderclap and breaks the seam. So the gain
-#    is min(loudness headroom, peak headroom): sounds reach the common target
-#    when they can, and otherwise sit as loud as they can without clipping.
-#    Thunder ending up quieter on average than rain is correct - that is what
-#    thunder is.
+#    It used to be done here, with ffmpeg, and it went wrong in ways that
+#    shipped. The gain was min(loudness headroom, peak headroom), so a single
+#    rare transient set the level of a whole file: the set spanned 20 dB, and
+#    the campfire sat 20 dB under the crickets. The "peak percentile" read
+#    astats with reset=1, which is one FRAME (~20 ms), not one second, so the
+#    99th percentile was the loudest few cracks rather than the body of the
+#    sound. And the limiter ran before the cross-fade, so nothing guarded the
+#    peaks of what was actually encoded. See remaster-assets.py for the rules
+#    that replaced these.
 #
-# 3. ENCODING. Opus in Ogg at 48 kHz, which is Opus's native rate and the rate
-#    Somnus's generated noise already runs at, so the audio path never
-#    resamples. Not MP3: it has no gapless story worth relying on.
+# 3. VERIFICATION. Every sound processed is checked by verify-sounds.py, which
+#    fails on clipping, level, spectral holes, periodic pops and seam steps.
+#    A window that looks fine in a waveform can still fail it; if one does,
+#    move the window, do not loosen the check.
 
 set -euo pipefail
 export LC_ALL=C
@@ -45,23 +46,6 @@ SEAM_DIR="${SEAM_DIR:-$TMP}"
 mkdir -p "$OUT" "$TMP" "$SEAM_DIR"
 trap 'rm -rf "$TMP"' EXIT
 
-# Loudness target. -20 LUFS leaves plenty of headroom under the app's own
-# volume control while staying well above the noise floor of a quiet bedroom.
-TARGET_I=-20
-# -6 dBTP, not the -1 or -2 a single-track master would use. Somnus plays
-# several of these at once and Android sums them in the mixer, so the headroom
-# that matters is the headroom left for the SUM. Four uncorrelated ambient
-# layers add about 6 dB of RMS, which this absorbs without the output stage
-# clipping. The cost is absolute level, which the device volume makes back.
-TARGET_TP=-6.0
-# Broadband noise (rain, hiss, crackle) is the worst case for any codec: there
-# is no tonal structure to model, so bits go straight into the noise floor.
-# Measured on these sources, Opus holds full bandwidth right down to 80k, so
-# this is not about bandwidth - it is margin on the hardest material, and it
-# costs about 10 MB across the whole set. 128k would very likely be
-# indistinguishable; drop it here if the APK ever needs to shrink.
-BITRATE=160k
-
 # Field recordings carry a lot of infrasonic rumble: mic handling, wind on the
 # capsule, distant traffic. Measured on these sources, the band below 40 Hz held
 # nearly as much energy as everything above it. It is inaudible on a phone
@@ -70,40 +54,53 @@ BITRATE=160k
 # headphones while removing what is purely rumble. Two poles stacked = 24 dB/oct.
 RUMBLE="highpass=f=30:poles=2,highpass=f=30:poles=2"
 
-# id | start (s) | loop (s) | crossfade (s) | peak percentile
+# id | start (s) | loop (s) | crossfade (s)
 #
 # Offsets skip recorder handling at the top of a take. Loop lengths are chosen
 # per sound: steady textures can be short because the ear cannot latch onto
 # them, while sparse events need a long loop or the listener starts
 # anticipating them.
 #
-# The peak percentile decides what counts as "the loudest part" when setting
-# gain. 100 means the single loudest sample, which is right when the loud
-# moments ARE the content - a thunderclap must stay a thunderclap.
+# car starts at 112, not 105. The take dulls from about 109.2 s to 111.8 s -
+# everything above ~300 Hz falls by up to 26 dB and comes back - and starting
+# at 105 put that in every loop, where it was heard as the car dropping out
+# once every 48 s. The window was moved using measurements of the shipped
+# master; run verify-sounds.py on the result, since the rest of the take past
+# 159 s has not been measured.
 #
-# It is wrong when a handful of rare transients buries everything else.
-# Measured on the fireplace recording: median 1-second peak -37.2 dBFS, but
-# maximum -2.4 dBFS. Letting that one pop set the gain left the whole file
-# ~35 dB too quiet. At 99 the gain is set by the body of the sound and the
-# rare overs are caught by the limiter instead - which also stops them
-# startling someone who is already half asleep.
+# rain starts at 140 s of Heavy Rain On Plastic Roof: the master is clean
+# throughout, but its only six sharp transients fall between 390 s and 410 s,
+# and this window ends before them.
+#
+# muffled_rain starts at 190 s of Rainy Night in Summer: the take swells from
+# -21 to -17 dB and back, with no pops anywhere and two clicks near its end,
+# and the level at 190 s matches the level at 472 s, so the cross-fade joins
+# like to like.
+#
+# campfire is campfire in a forest at night: a small fire with crickets and
+# wind in the leaves, steady from end to end, and far fewer hard snaps than
+# the fire it replaced.
+#
+# fireplace starts at 30 s of Wood Burning Stove, once the log is loaded and
+# the door is shut, and ends at 126 s, before a low knock at 128 s as a log
+# settles. A closed stove is darker and softer than an open hearth.
 CONFIG="
-rain          20 240 10 100
-thunderstorm   5 200 12 100
-muffled_rain 150 270 12  95
-car          105  48  6 100
-wipers         2  34  3 100
-campfire      10 240 10  99
-fireplace     30 300 12  95
-rainforest    10 240 10 100
-wind          20 300 12 100
-ocean         10 240 12 100
-stream        10 180 10 100
-crickets      10 180 10 100
+rain         140 240 10
+thunderstorm   5 200 12
+muffled_rain 190 270 12
+car          112  48  6
+wipers         2  34  3
+campfire       1 128 10
+fireplace     30  86 10
+rainforest    10 240 10
+wind          20 300 12
+ocean         10 240 12
+stream        10 180 10
+crickets      10 180 10
 "
 
 process() {
-  local id=$1 start=$2 loop=$3 xf=$4 pct=${5:-100}
+  local id=$1 start=$2 loop=$3 xf=$4
   # Preference order matters: a leftover low-quality preview must never beat an
   # original. `ls` with a brace expansion would not do this, because it sorts
   # its output alphabetically and .mp3 sorts before .wav.
@@ -124,67 +121,22 @@ process() {
     return
   fi
 
-  # Pass 1: measure the exact window we are going to keep.
-  # loudnorm prints its measurement JSON at info level, so -v error would
-  # silently yield nothing to parse.
-  local m
-  m=$(ffmpeg -nostdin -hide_banner -nostats -v info -ss "$start" -t "$window" -i "$src" \
-        -af "$RUMBLE,loudnorm=I=$TARGET_I:TP=$TARGET_TP:print_format=json" \
-        -f null - 2>&1 | sed -n '/^{/,/^}/p')
-  local mi mtp
-  mi=$(echo "$m"  | grep input_i  | cut -d'"' -f4 || true)
-  mtp=$(echo "$m" | grep input_tp | cut -d'"' -f4 || true)
-  if [[ -z "$mi" || -z "$mtp" ]]; then
-    echo "  $id: loudness measurement failed, skipping"
-    return
-  fi
+  # Cut the window, filter the rumble, resample once at high precision, and
+  # hand it over as float WAV. The cross-fade, and everything that decides
+  # level, happens in remaster-assets.py: float throughout, so this stage
+  # neither truncates to 16 bits nor clips anything the next one would have
+  # turned down.
+  local winwav="$TMP/$id.wav"
+  ffmpeg -nostdin -v error -y -ss "$start" -t "$window" -i "$src" \
+    -af "aformat=sample_fmts=fltp:channel_layouts=stereo,$RUMBLE,aresample=48000:resampler=soxr:precision=28" \
+    -c:a pcm_f32le -map_metadata -1 "$winwav"
 
-  # Reference peak: either the single loudest sample, or the level the sound
-  # spends 99% of its time under. astats reports per-window sample peaks.
-  local peakref
-  if [[ "$pct" == "100" ]]; then
-    peakref="$mtp"
-  else
-    peakref=$(ffmpeg -nostdin -hide_banner -nostats -v info -ss "$start" -t "$window" -i "$src" \
-      -af "$RUMBLE,astats=metadata=1:reset=1,ametadata=print:key=lavfi.astats.Overall.Peak_level" \
-      -f null - 2>&1 | grep -oE '=-?[0-9.]+$' | tr -d '=' | sort -n \
-      | awk -v p="$pct" '{a[NR]=$1} END{ i=int(NR*p/100); if(i<1)i=1; printf "%.2f", a[i] }')
-    [[ -z "$peakref" ]] && peakref="$mtp"
-  fi
-
-  # gain = min(how far below the loudness target, how far below the peak
-  # ceiling). Whichever runs out first decides.
-  local gain limiter
-  gain=$(awk -v i="$mi" -v tp="$peakref" -v ti="$TARGET_I" -v ttp="$TARGET_TP" \
-    'BEGIN{ g = ti - i; h = ttp - tp; printf "%.2f", (g < h ? g : h) }')
-  limiter=$(awk -v i="$mi" -v tp="$peakref" -v ti="$TARGET_I" -v ttp="$TARGET_TP" \
-    'BEGIN{ print ((ti - i) < (ttp - tp)) ? "loudness" : "peak" }')
-
-  # Hard ceiling after the gain. A no-op when the gain came off the absolute
-  # peak; the safety net when it came off a percentile.
-  local ceil
-  ceil=$(awk -v t="$TARGET_TP" 'BEGIN{ printf "%.6f", 10 ^ (t / 20) }')
-
-  # Pass 2: apply that one constant gain, then fold the tail into the head.
-  ffmpeg -nostdin -v error -y -ss "$start" -t "$window" -i "$src" -filter_complex "
-    [0:a]aformat=sample_fmts=fltp:channel_layouts=stereo,
-         $RUMBLE,
-         volume=${gain}dB,
-         alimiter=limit=${ceil}:attack=5:release=60:level=disabled,
-         aresample=48000,asplit=3[h][b][t];
-    [h]atrim=0:$xf,asetpts=N/SR/TB,afade=t=in:st=0:d=$xf:curve=qsin[head];
-    [b]atrim=$xf:$loop,asetpts=N/SR/TB[body];
-    [t]atrim=$loop:$window,asetpts=N/SR/TB,afade=t=out:st=0:d=$xf:curve=qsin[tail];
-    [head][tail]amix=inputs=2:normalize=0[blend];
-    [blend][body]concat=n=2:v=0:a=1[out]" \
-    -map "[out]" -c:a libopus -b:a "$BITRATE" -vbr on -application audio \
-    -map_metadata -1 "$OUT/$id.ogg"
+  python3 scripts/remaster-assets.py --wav "$id" "$winwav" "$OUT/$id.ogg" "$loop" "$xf"
 
   local outdur outsize
   outdur=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$OUT/$id.ogg")
   outsize=$(( $(stat -c%s "$OUT/$id.ogg") / 1024 ))
-  printf "  %-13s %6.1fs %5d KiB  in %7s LUFS  peak(p%s) %7s  gain %+6s dB (%s)\n" \
-    "$id" "$outdur" "$outsize" "$mi" "$pct" "$peakref" "$gain" "$limiter"
+  printf "  %-13s %6.1fs %5d KiB\n" "$id" "$outdur" "$outsize"
 
   if [[ "${VERIFY:-0}" == "1" ]]; then
     # Render the wrap point: the last 2s followed by the first 2s. A click or
@@ -198,11 +150,18 @@ process() {
 }
 
 echo "Processing into $OUT"
-echo "$CONFIG" | while read -r id start loop xf pct; do
+done_ids=()
+while read -r id start loop xf; do
   [[ -z "$id" ]] && continue
   if [[ $# -gt 0 ]] && ! printf '%s\n' "$@" | grep -qx "$id"; then continue; fi
-  process "$id" "$start" "$loop" "$xf" "$pct"
-done
+  process "$id" "$start" "$loop" "$xf"
+  [[ -f "$OUT/$id.ogg" ]] && done_ids+=("$id")
+done <<< "$CONFIG"
 
 echo
 echo "Total: $(du -sh "$OUT" 2>/dev/null | cut -f1) in $OUT"
+
+if [[ ${#done_ids[@]} -gt 0 ]]; then
+  echo
+  python3 scripts/verify-sounds.py "${done_ids[@]}"
+fi

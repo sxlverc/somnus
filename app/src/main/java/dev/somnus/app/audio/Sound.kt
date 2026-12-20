@@ -24,14 +24,18 @@ enum class Sound(
     /**
      * Where this sound's slider starts when it is switched on.
      *
-     * Not a cosmetic default. The recordings cannot all be normalised to the
-     * same perceived loudness: thunder measures ~9 dB quieter than rain on an
-     * integrated basis because its peaks already sit at the ceiling, and
-     * flattening that would need a limiter that squashes the thunderclap.
-     * Rather than mangle the audio, the difference is absorbed here, so every
-     * sound is roughly as loud as every other at its default and the sliders
-     * stay useful across their whole travel. Values derive from the measured
-     * loudness of the shipped assets - see scripts/process-sounds.sh.
+     * 0.60 for everything, because the files are now mastered to one common
+     * level (scripts/remaster-assets.py), and so is the generated noise. These
+     * used to range from 0.39 to 1.00 to make up for recordings that were 20 dB
+     * apart, and could not: campfire was pinned at 1.00 and still far too
+     * quiet. Saved mixes are carried over by
+     * [dev.somnus.app.data.LevelMigration].
+     *
+     * The two enclosing sounds keep their old positions, because their slider
+     * also decides how muffled everything else is ([enclosure] times this
+     * gain). Their files are mastered to make those positions exactly as loud
+     * as 0.60 is for the rest, so the default mix is level AND the car muffles
+     * just as much as it always did.
      */
     val defaultVolume: Float = 0.6f,
     /**
@@ -49,22 +53,26 @@ enum class Sound(
     // Declaration order is the order of the tiles on screen, paired into rows,
     // so related textures sit next to each other. Reordering is safe: mixes are
     // persisted by `id`, never by ordinal.
-    RAIN("rain", R.string.sound_rain, assetPath = "sounds/rain.ogg", defaultVolume = 0.78f),
-    THUNDERSTORM("thunderstorm", R.string.sound_thunderstorm, assetPath = "sounds/thunderstorm.ogg", defaultVolume = 1.00f),
+    RAIN("rain", R.string.sound_rain, assetPath = "sounds/rain.ogg"),
+    THUNDERSTORM("thunderstorm", R.string.sound_thunderstorm, assetPath = "sounds/thunderstorm.ogg"),
     MUFFLED_RAIN("muffled_rain", R.string.sound_muffled_rain, assetPath = "sounds/muffled_rain.ogg", defaultVolume = 0.89f, enclosure = 0.55f),
     CAR("car", R.string.sound_car, assetPath = "sounds/car.ogg", defaultVolume = 0.45f, enclosure = 1.0f),
-    WIPERS("wipers", R.string.sound_wipers, assetPath = "sounds/wipers.ogg", defaultVolume = 0.41f),
-    CAMPFIRE("campfire", R.string.sound_campfire, assetPath = "sounds/campfire.ogg", defaultVolume = 1.00f),
-    FIREPLACE("fireplace", R.string.sound_fireplace, assetPath = "sounds/fireplace.ogg", defaultVolume = 0.91f),
-    RAINFOREST("rainforest", R.string.sound_rainforest, assetPath = "sounds/rainforest.ogg", defaultVolume = 0.92f),
-    WIND("wind", R.string.sound_wind, assetPath = "sounds/wind.ogg", defaultVolume = 0.60f),
-    OCEAN("ocean", R.string.sound_ocean, assetPath = "sounds/ocean.ogg", defaultVolume = 0.44f),
-    STREAM("stream", R.string.sound_stream, assetPath = "sounds/stream.ogg", defaultVolume = 0.53f),
-    CRICKETS("crickets", R.string.sound_crickets, assetPath = "sounds/crickets.ogg", defaultVolume = 0.39f),
+    WIPERS("wipers", R.string.sound_wipers, assetPath = "sounds/wipers.ogg"),
+    CAMPFIRE("campfire", R.string.sound_campfire, assetPath = "sounds/campfire.ogg"),
+    FIREPLACE("fireplace", R.string.sound_fireplace, assetPath = "sounds/fireplace.ogg"),
+    RAINFOREST("rainforest", R.string.sound_rainforest, assetPath = "sounds/rainforest.ogg"),
+    WIND("wind", R.string.sound_wind, assetPath = "sounds/wind.ogg"),
+    OCEAN("ocean", R.string.sound_ocean, assetPath = "sounds/ocean.ogg"),
+    STREAM("stream", R.string.sound_stream, assetPath = "sounds/stream.ogg"),
+    CRICKETS("crickets", R.string.sound_crickets, assetPath = "sounds/crickets.ogg"),
     // The generators are calibrated to the same loudness reference the recorded
     // assets are measured against, so these sit at the nominal slider position.
     BROWN_NOISE("brown_noise", R.string.sound_brown_noise, noise = NoiseKind.BROWN, defaultVolume = 0.60f),
     PINK_NOISE("pink_noise", R.string.sound_pink_noise, noise = NoiseKind.PINK, defaultVolume = 0.60f),
+    DEEP_BROWN_NOISE("deep_brown_noise", R.string.sound_deep_brown_noise, noise = NoiseKind.DEEP_BROWN),
+    GREEN_NOISE("green_noise", R.string.sound_green_noise, noise = NoiseKind.GREEN),
+    GREY_NOISE("grey_noise", R.string.sound_grey_noise, noise = NoiseKind.GREY),
+    WHITE_NOISE("white_noise", R.string.sound_white_noise, noise = NoiseKind.WHITE),
     ;
 
     /** Synthesised sounds are always available; file-backed ones need their asset. */
