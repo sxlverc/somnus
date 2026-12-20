@@ -69,6 +69,10 @@ enum class Sound(
     // assets are measured against, so these sit at the nominal slider position.
     BROWN_NOISE("brown_noise", R.string.sound_brown_noise, noise = NoiseKind.BROWN, defaultVolume = 0.60f),
     PINK_NOISE("pink_noise", R.string.sound_pink_noise, noise = NoiseKind.PINK, defaultVolume = 0.60f),
+    DEEP_BROWN_NOISE("deep_brown_noise", R.string.sound_deep_brown_noise, noise = NoiseKind.DEEP_BROWN),
+    GREEN_NOISE("green_noise", R.string.sound_green_noise, noise = NoiseKind.GREEN),
+    GREY_NOISE("grey_noise", R.string.sound_grey_noise, noise = NoiseKind.GREY),
+    WHITE_NOISE("white_noise", R.string.sound_white_noise, noise = NoiseKind.WHITE),
     ;
 
     /** Synthesised sounds are always available; file-backed ones need their asset. */

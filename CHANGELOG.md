@@ -18,6 +18,11 @@ takes everything between that heading and the next one.
   no pops, and none of the sharp isolated drops the old one was full of. It
   is denser and a little brighter, and it is the steadiest thing to fall
   asleep to that this app has shipped.
+- **Four new noises.** Deep brown (almost all rumble, best on headphones),
+  green (a soft, full hush with no hiss), grey (tilted so no part of it
+  stands out to the ear) and white (the classic fan). Like brown and pink
+  they are generated on the phone, so they never loop and never click, and
+  they start as loud as everything else.
 - **The car no longer drops out.** Once a loop, about every 48 seconds, the
   rain on the windscreen vanished for two seconds and came back while the
   engine carried on. That stretch has been repaired.
