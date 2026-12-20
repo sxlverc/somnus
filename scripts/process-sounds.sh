@@ -84,6 +84,20 @@ RUMBLE="highpass=f=30:poles=2,highpass=f=30:poles=2"
 # fireplace starts at 30 s of Wood Burning Stove, once the log is loaded and
 # the door is shut, and ends at 126 s, before a low knock at 128 s as a log
 # settles. A closed stove is darker and softer than an open hearth.
+#
+# train is Atmo Intercity: a closed six-seat compartment on an almost empty
+# train at a steady speed, the least hum of the trains measured.
+#
+# airplane is an Airbus A320 cabin in level flight, within 1 dB from end to
+# end.
+#
+# fan starts at 22 s of VentilatorRT, after the level steps up at 20 s. Its
+# two channels are two microphones, on and off the fan's axis; they are as
+# loud as each other and barely correlated, so they are kept as a wide image
+# rather than folded to mono.
+#
+# waterfall ends by 180 s of Waterfall in a Forest Ambience: its uploader
+# looped the recording after minute 3, and that join is not ours to keep.
 CONFIG="
 rain         140 240 10
 thunderstorm   5 200 12
@@ -97,6 +111,10 @@ wind          20 300 12
 ocean         10 240 12
 stream        10 180 10
 crickets      10 180 10
+train         30 268 12
+airplane       5 240 12
+fan           22 140 12
+waterfall      5 160 12
 "
 
 process() {

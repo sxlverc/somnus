@@ -8,6 +8,24 @@ different to use, not what the diff touched.
 Keep the newest version at the top, as `## [x.y.z]`. The release workflow
 takes everything between that heading and the next one.
 
+## [0.7.0]
+
+- **Four new sounds.** Train: a closed compartment on an almost empty
+  intercity, rolling at a steady speed. Airplane: the cabin of a jet in level
+  flight, the low roar a lot of people sleep best to. Fan: an electric fan,
+  wide and even, with far less whine than most fans have. Waterfall: a large
+  forest waterfall, a fuller, heavier rush than the stream. Like every other
+  sound they have no clicks or pops, loop without a seam, and start as loud
+  as everything else.
+- **The train and the airplane are places, like the car.** Switch one on and
+  the rest of your mix is heard from inside it, muffled a little, and more as
+  you turn it up.
+- **Saved mixes remember where you are.** With beta on, saving a mix also
+  saves how closed in, how far away and how large a room it was, and loading
+  it puts all of that back, so a cabin in a storm comes back as a cabin in a
+  storm. A mix shows "with where you are" under its name when it carries
+  these. Mixes saved before, or with beta off, load just as they always did.
+
 ## [0.6.0]
 
 - **New rain, because the old one popped.** Something dripped onto the

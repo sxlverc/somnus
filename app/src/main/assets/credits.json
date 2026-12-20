@@ -3,6 +3,12 @@
   "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
   "sounds": [
     {
+      "id": "airplane",
+      "title": "Airliner, Jet, Interior Ambience, Idle in flight",
+      "author": "Kinoton",
+      "page": "https://freesound.org/people/Kinoton/sounds/438972/"
+    },
+    {
       "id": "campfire",
       "title": "campfire in a forest at night.wav",
       "author": "Duophonic",
@@ -19,6 +25,12 @@
       "title": "crickets.wav",
       "author": "ES335-001",
       "page": "https://freesound.org/people/ES335-001/sounds/440574/"
+    },
+    {
+      "id": "fan",
+      "title": "VentilatorRT.wav",
+      "author": "peqdavid5",
+      "page": "https://freesound.org/people/peqdavid5/sounds/478643/"
     },
     {
       "id": "fireplace",
@@ -61,6 +73,18 @@
       "title": "Dry storm thunders",
       "author": "fran_marenco",
       "page": "https://freesound.org/people/fran_marenco/sounds/796529/"
+    },
+    {
+      "id": "train",
+      "title": "Atmo Intercity",
+      "author": "So0N",
+      "page": "https://freesound.org/people/So0N/sounds/536899/"
+    },
+    {
+      "id": "waterfall",
+      "title": "Waterfall in a Forest Ambience",
+      "author": "rainostr",
+      "page": "https://freesound.org/people/rainostr/sounds/547707/"
     },
     {
       "id": "wind",
