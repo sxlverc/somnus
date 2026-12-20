@@ -22,8 +22,12 @@ Each check is a real defect someone heard, not a style preference:
             click at all, regular or not. (rain: a repair took its drip down
             and left ~150 sharp clicks, which were still heard as popping; the
             pop check above no longer saw them, because they were not regular.)
-            Only for STEADY sounds: a fire, a storm, a stream or rain on a
-            tent is made of transients.
+            Every sound is held to no sharp clicks. Pops count only for STEADY
+            sounds: a thunder crack is the storm.
+  tick      A burst of treble at the loop point, from the encoder coding the
+            loop's first sample as a jump out of silence. (thunderstorm, 17.9 dB
+            over its surroundings, once every 200 s.) remaster-assets.py starts
+            each loop where a trial encode shows it ticks least.
   seam      The loop wrap sounding different from every other moment in the
             file. Judged against the file's own moment-to-moment variation, so
             a gusty wind is not held to the standard of steady rain.
@@ -48,6 +52,7 @@ _spec = importlib.util.spec_from_file_location(
 _remaster = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_remaster)
 target_for = _remaster.target_for
+edge_tick_db = _remaster.edge_tick_db
 LEVEL_TOL = 1.5
 CEILING_DBTP = -6.0
 PEAK_TOL = 0.5          # what Opus may put back over the limiter, measured
@@ -60,6 +65,7 @@ POP_MIN = 5
 STEADY = {"rain", "car", "ocean", "crickets", "rainforest"}
 CLICK_OVER_DB = 16.0    # treble peak over its own surrounding 200 ms
 CLICK_GONE_DB = 6.0     # ...and back within this of it 5 ms later: a click, not an onset
+TICK_DB = 6.0           # treble at the wrap over the 200 ms around it
 
 
 def decode(path):
@@ -178,21 +184,19 @@ def check(path):
             if cv < POP_CV:
                 fails.append(f"pop: {len(t)} transients every {gaps.mean():.1f}s (cv {cv:.2f})")
 
-    if path.stem in STEADY:
-        pops, clicks = transients(mono)
-        if pops or clicks:
-            fails.append(f"click: {pops} pops and {clicks} sharp clicks in a sound meant to be featureless")
+    pops, clicks = transients(mono)
+    if path.stem not in STEADY:
+        pops = 0  # a thunder crack is the sound; only STEADY sounds have no pops
+    if pops or clicks:
+        fails.append(f"click: {pops} pops and {clicks} sharp clicks"
+                     + (" in a sound meant to be featureless" if path.stem in STEADY else ""))
+    tick = edge_tick_db(x)
+    if tick > TICK_DB:
+        fails.append(f"tick: treble {tick:.1f} dB over its surroundings at the loop point")
 
     # Seam: how different are the 0.5 s either side of the wrap, compared with
     # every other pair of adjacent 0.5 s windows in the file?
-    half = SR // 2
-    nw = n // half
-    w = mono[:nw * half].reshape(nw, half)
-    bands = [(30, 250), (250, 2000), (2000, 16000)]
-    prof = np.array([[band_db(row, half, lo, hi)[0] for lo, hi in bands] for row in w])
-    inner = np.abs(np.diff(prof, axis=0)).max(axis=1)
-    seam = np.abs(prof[0] - prof[-1]).max()
-    limit = max(np.percentile(inner, 99), 1.0)
+    seam, limit = _remaster.seam_step(mono[:n])
     if seam > limit:
         fails.append(f"seam: {seam:.1f} dB step at the wrap, file's own p99 is {limit:.1f}")
     # And no click: the sample step across the wrap must be ordinary.

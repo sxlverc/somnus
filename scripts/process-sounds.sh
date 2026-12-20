@@ -71,14 +71,27 @@ RUMBLE="highpass=f=30:poles=2,highpass=f=30:poles=2"
 # rain starts at 140 s of Heavy Rain On Plastic Roof: the master is clean
 # throughout, but its only six sharp transients fall between 390 s and 410 s,
 # and this window ends before them.
+#
+# muffled_rain starts at 190 s of Rainy Night in Summer: the take swells from
+# -21 to -17 dB and back, with no pops anywhere and two clicks near its end,
+# and the level at 190 s matches the level at 472 s, so the cross-fade joins
+# like to like.
+#
+# campfire is campfire in a forest at night: a small fire with crickets and
+# wind in the leaves, steady from end to end, and far fewer hard snaps than
+# the fire it replaced.
+#
+# fireplace starts at 30 s of Wood Burning Stove, once the log is loaded and
+# the door is shut, and ends at 126 s, before a low knock at 128 s as a log
+# settles. A closed stove is darker and softer than an open hearth.
 CONFIG="
 rain         140 240 10
 thunderstorm   5 200 12
-muffled_rain 150 270 12
+muffled_rain 190 270 12
 car          112  48  6
 wipers         2  34  3
-campfire      10 240 10
-fireplace     30 300 12
+campfire       1 128 10
+fireplace     30  86 10
 rainforest    10 240 10
 wind          20 300 12
 ocean         10 240 12

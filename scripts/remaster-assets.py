@@ -51,6 +51,7 @@ remove.
 """
 import os
 import subprocess
+import tempfile
 import sys
 from pathlib import Path
 
@@ -76,6 +77,12 @@ SOURCE_REV = "f7a019b"
 # commits after its branch is deleted, but a clone does not fetch them: if
 # yours lacks it, `git fetch origin pull/10/head` brings it back.
 SOURCE_REVS = {"rain": "149ed2a72fb9ad40e36553de8390adce3e48c414"}
+
+# Sounds whose shipped loop was cut from the original recording by
+# process-sounds.sh, after SOURCE_REV. There is nothing older to repair them
+# from - their old masters are different recordings - so the fallback leaves
+# them exactly as they are; rebuild them with process-sounds.sh.
+FROM_ORIGINAL = {"muffled_rain", "campfire", "fireplace"}
 
 # Level target, as the MEDIAN SHORT-TERM loudness (LUFS-S, 3 s windows).
 #
@@ -183,6 +190,30 @@ DUCKING_REVIEWED_S = {
     # 0.5 s of the low band: the fire's own roar under its own cracks.
     "campfire": 0.7,
 }
+
+# Every sound is de-clicked: no isolated, sharp treble spike may stand far over
+# the sound around it - a twig in the wind, a splash in the stream, the tick of
+# a wiper, a crackle in a fire. Only the treble is taken down (above
+# DECLICK_SPLIT_HZ), to DECLICK_TO_DB over the surrounding 200 ms, so a thunk
+# keeps its body and loses its tick. A sound with no clicks is left exactly as
+# it was. Anything that lasts longer than a click (a thunder crack, a gust) is
+# only held to DECLICK_CEIL_DB.
+DECLICK_HZ = 2000.0     # clicks are judged above this, as verify-sounds.py does
+DECLICK_SPLIT_HZ = 1000.0  # and turned down above this: the gentle split leaves
+                           # a click's 1.5-2.5 kHz in the "low" band otherwise
+DECLICK_OVER_DB = 12.0  # what counts as a click; verify-sounds fails at 16
+DECLICK_TO_DB = 8.0
+DECLICK_MAX_MS = 12     # a burst longer than this is an event, not a click
+DECLICK_CEIL_DB = 11.0  # and no treble, click or not, this far over its 200 ms
+
+# The loop starts at its quietest moment, not wherever the cut fell. Opus codes
+# a file as if silence came before its first sample and after its last, so a
+# loop that starts mid-waveform is coded as a jump out of silence, and the
+# ringing from that jump is heard once per loop as a tick. Measured on the
+# thunderstorm: a treble burst 17.9 dB over its surroundings at the wrap,
+# 3.2 dB once the loop started at its quietest 2 ms instead. A loop is a
+# circle, so where it starts changes nothing else.
+EDGE_TICK_DB = 3.0      # an untouched source whose wrap is worse is re-encoded
 
 BITRATE = "160k"
 
@@ -365,6 +396,152 @@ def patch_highband(x, start, end, ramp, crossover, donor, guard):
     high = high.copy()
     high[s:e] = high[s:e] * w_old + donor_hi * w_new
     return low + high, f"high band {start:.2f}-{end:.2f}s replaced from {donor:.1f}s, {db(target / have):+.1f} dB"
+
+
+def click_blocks(x, hz=DECLICK_HZ):
+    """
+    Per 1 ms block: how far the treble above `hz` stands over its own
+    surrounding 200 ms, in whichever of left, right and their mix it stands
+    highest - a click in both ears adds up in the mix, over noise that does
+    not. Brick-wall, as verify-sounds.py judges it. Circular, like everything
+    else here.
+    """
+    n = len(x)
+    f = np.fft.rfftfreq(n, 1.0 / SR)
+    spec = np.fft.rfft(np.column_stack([x, x.mean(axis=1)]), axis=0)
+    spec[f < hz] = 0
+    treble = np.fft.irfft(spec, n=n, axis=0)
+    nb = n // BLOCK
+    pk = db(np.abs(treble[:nb * BLOCK]).reshape(nb, BLOCK, 3).max(axis=1))
+    over = np.stack([pk[:, c] - circ_window(pk[:, c], 201, np.median) for c in range(3)], axis=1)
+    return over.max(axis=1)
+
+
+def declick(x):
+    """
+    Take isolated treble clicks down to DECLICK_TO_DB over their surroundings.
+
+    A click is a whole burst: a run of 1 ms blocks above DECLICK_TO_DB that
+    peaks above DECLICK_OVER_DB and lasts no longer than DECLICK_MAX_MS. Every
+    block of it is brought down to DECLICK_TO_DB, so a spike is caught from its
+    rise to its tail. Longer runs are onsets of real events, held only to
+    DECLICK_CEIL_DB.
+    """
+    over = click_blocks(x)
+    low, high = split_bands(x, DECLICK_SPLIT_HZ)
+    n = len(over)
+    above = over > DECLICK_TO_DB
+    # Runs of `above`, found circularly: start where the previous block is below.
+    starts = np.where(above & ~np.roll(above, 1))[0]
+    need = np.zeros(n)
+    clicks = 0
+    for s0 in starts:
+        e = s0
+        while above[(e + 1) % n] and e - s0 < DECLICK_MAX_MS:
+            e += 1
+        run = np.arange(s0, e + 1) % n
+        if e - s0 >= DECLICK_MAX_MS or over[run].max() < DECLICK_OVER_DB:
+            continue
+        clicks += 1
+        need[run] = np.minimum(need[run], DECLICK_TO_DB - over[run])
+    # The ceiling catches a tick riding on something longer, such as a wiper's
+    # scrape. Long events lift their own 200 ms reference, so a thunder roll
+    # is barely touched; only its sharpest edges are.
+    need = np.minimum(need, np.minimum(0.0, DECLICK_CEIL_DB - over))
+    if not need.any():
+        return x, None
+    out = low + apply_block_gain(high, smooth_gain_db(need, 1))
+    return out, f"declick: {clicks} clicks, treble down by up to {-need.min():.1f} dB"
+
+
+def edge_tick_db(x):
+    """Treble at the wrap over the treble in the 200 ms around it, in dB."""
+    _, high = split_bands(x, DECLICK_HZ)
+    nb = len(high) // BLOCK
+    pk = db(np.abs(high[:nb * BLOCK]).max(axis=1).reshape(nb, BLOCK).max(axis=1))
+    edge = max(pk[:3].max(), pk[-3:].max())
+    return float(edge - np.median(np.concatenate([pk[10:210], pk[-210:-10]])))
+
+
+def start_candidates(x, half=96, calm_ms=30, calm_db=3.0, count=4, apart_s=0.5):
+    """
+    Promising places to start the loop: the quietest 2 ms moments, judged
+    circularly, some from anywhere and some from moments with no treble burst
+    within `calm_ms` either side (in a fire the quietest moment is often the
+    hush before a crack). At least `apart_s` apart.
+    """
+    a = np.abs(x).max(axis=1)
+    quiet = circ_window(a, 2 * half + 1, np.max)
+    nb = len(quiet) // BLOCK
+    calm = circ_window(click_blocks(x), 2 * calm_ms + 1, np.max) <= calm_db
+    calm_quiet = np.full(len(quiet), np.inf)
+    calm_quiet[:nb * BLOCK] = np.where(np.repeat(calm[:nb], BLOCK), quiet[:nb * BLOCK], np.inf)
+    picks = []
+    for score in (quiet, calm_quiet):
+        order = np.argsort(score)
+        taken = 0
+        for i in order:
+            if not np.isfinite(score[i]) or taken == count:
+                break
+            if all(min(abs(i - p), len(x) - abs(i - p)) > apart_s * SR for p in picks):
+                picks.append(int(i))
+                taken += 1
+    return picks
+
+
+def wrap_tick_after_encode(x, start):
+    """
+    The tick a loop starting at `start` would have once encoded. Only the
+    first and last second are encoded: the wrap is all that is measured, and
+    the encoder's behaviour at an edge depends only on the audio near it.
+    """
+    rot = np.roll(x, -start, axis=0)
+    trial = np.concatenate([rot[:SR], rot[-SR:]])
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "trial.ogg"
+        encode(trial, path)
+        return edge_tick_db(decode_bytes(path.read_bytes()))
+
+
+SEAM_BANDS = [(30, 250), (250, 2000), (2000, 16000)]
+
+
+def seam_profile(mono):
+    """Level of each band in every 0.5 s window, in dB: rows are windows."""
+    half = SR // 2
+    nw = len(mono) // half
+    fr = mono[:nw * half].reshape(nw, half) * np.hanning(half)
+    p = np.abs(np.fft.rfft(fr, axis=1)) ** 2
+    f = np.fft.rfftfreq(half, 1 / SR)
+    return np.stack([10 * np.log10(p[:, (f >= lo) & (f < hi)].sum(axis=1) + 1e-20)
+                     for lo, hi in SEAM_BANDS], axis=1)
+
+
+def seam_step(mono):
+    """
+    How far apart the 0.5 s either side of the wrap are, and the file's own
+    99th percentile of that between any two neighbouring windows.
+    """
+    prof = seam_profile(mono)
+    inner = np.abs(np.diff(prof, axis=0)).max(axis=1)
+    return float(np.abs(prof[0] - prof[-1]).max()), max(float(np.percentile(inner, 99)), 1.0)
+
+
+def quietest_start(x):
+    """
+    Of the promising starts, the one that ticks least once encoded - among
+    those whose two sides sound alike, since in a fire the hush before a
+    crack can still put the crack right after the wrap.
+    """
+    mono = x.mean(axis=1)
+    cands = start_candidates(x)
+    alike = []
+    for s in cands:
+        step, usual = seam_step(np.roll(mono, -s))
+        if step <= 0.8 * usual:
+            alike.append(s)
+    ticks = {s: wrap_tick_after_encode(x, s) for s in (alike or cands)}
+    return min(ticks, key=ticks.get)
 
 
 def crest_curve(pk, s50, max_crest, knee=6.0):
@@ -550,6 +727,10 @@ def finish(name, x, notes):
     limiting.
     """
     n0 = len(x)
+    edge_in = edge_tick_db(x)
+    x, note = declick(x)
+    if note:
+        notes.append(note)
     before = x
     s50 = median_short_loudness(x)
     crest, hold = default_crest(name), HOLD_MS.get(name, DEFAULT_HOLD_MS)
@@ -586,7 +767,13 @@ def finish(name, x, notes):
     print(f"{name:13s} S50 {s50:6.1f} -> {out_s50:6.1f}  gain {gain:+5.1f} dB  limit {lim:4.1f} dB")
     for note in notes:
         print(f"{'':16s}{note}")
-    finished = not notes and abs(gain) < LEAVE_WITHIN_DB and lim < 0.5
+    finished = (not notes and abs(gain) < LEAVE_WITHIN_DB and lim < 0.5
+                and edge_in < EDGE_TICK_DB)
+    # Last, so nothing above has to know: start the loop at its quietest.
+    start = quietest_start(x)
+    x = np.roll(x, -start, axis=0)
+    if not finished:
+        print(f"{'':16s}starts at {start / SR:.3f}s (wrap tick was {edge_in:+.1f} dB)")
     return x, finished
 
 
@@ -597,6 +784,9 @@ def write(x, path):
 
 
 def from_master(name, dry):
+    if name in FROM_ORIGINAL:
+        print(f"{name}: cut from its original by process-sounds.sh, left as it is")
+        return
     x = source(name)
     if x is None:
         rev = SOURCE_REVS.get(name, SOURCE_REV)

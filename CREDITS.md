@@ -11,11 +11,11 @@ substantially from the originals linked below.
 
 | Sound | Recording | By | Source | Original |
 |---|---|---|---|---|
-| `campfire` | [Campfire 02](https://freesound.org/people/HECKFRICKER/sounds/729396/) | HECKFRICKER | Freesound (original) | 268s, 44.1 kHz / 16-bit / 2 ch WAV |
+| `campfire` | [campfire in a forest at night.wav](https://freesound.org/people/Duophonic/sounds/248303/) | Duophonic | Freesound (original) | 141s, 96.0 kHz / 32-bit / 2 ch WAV |
 | `car` | [Driving in rainstorm, interior](https://freesound.org/people/AugustSandberg/sounds/335483/) | AugustSandberg | Freesound (original) | 192s, 48.0 kHz / 24-bit / 2 ch WAV |
 | `crickets` | [crickets.wav](https://freesound.org/people/ES335-001/sounds/440574/) | ES335-001 | Freesound (original) | 258s, 44.1 kHz / 24-bit / 2 ch WAV |
-| `fireplace` | [Aachen_Burning Fireplace Crackling Fire Sounds.wav](https://freesound.org/people/visionear/sounds/501417/) | visionear | Freesound (original) | 714s, 48.0 kHz / 24-bit / 2 ch WAV |
-| `muffled_rain` | [rain drops on tent recorded from inside +big great thunder clap and roll.flac](https://freesound.org/people/kyles/sounds/452515/) | kyles | Freesound (original) | 547s, 48.0 kHz / 24-bit / 2 ch FLAC |
+| `fireplace` | [Wood Burning Stove](https://freesound.org/people/richwise/sounds/455132/) | richwise | Freesound (original) | 182s, 48.0 kHz / 32-bit / 2 ch WAV |
+| `muffled_rain` | [Rainy Night in Summer](https://freesound.org/people/bobgon55/sounds/398626/) | bobgon55 | Freesound (original) | 633s, 44.1 kHz / 16-bit / 2 ch FLAC |
 | `ocean` | [Rolling Ocean Waves – Long Relaxing Swells](https://freesound.org/people/bassimat/sounds/867643/) | bassimat | Freesound (original) | 300s, 48.0 kHz / 24-bit / 2 ch WAV |
 | `rain` | [Heavy Rain On Plastic Roof](https://freesound.org/people/richwise/sounds/414375/) | richwise | Freesound (original) | 593s, 48.0 kHz / 2 ch MP3 |
 | `rainforest` | [Jungle Night Ambience Southern Thailand](https://freesound.org/people/Skjor1/sounds/386474/) | Skjor1 | Freesound (original) | 292s, 48.0 kHz / 24-bit / 2 ch WAV |

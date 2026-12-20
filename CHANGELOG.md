@@ -23,6 +23,17 @@ takes everything between that heading and the next one.
   stands out to the ear) and white (the classic fan). Like brown and pink
   they are generated on the phone, so they never loop and never click, and
   they start as loud as everything else.
+- **No clicks.** Every sound was combed for sharp clicks: single treble
+  spikes you would never notice in the daytime but would in a dark, quiet
+  room. Each one was softened into the sound around it. The stream, the
+  wipers, the wind and the storm had the most. The loops no longer tick at
+  the moment they start over, either.
+- **A softer campfire, fireplace and muffled rain.** All three are new
+  recordings. The campfire is a small fire in a forest at night, with
+  crickets and wind in the leaves. The fireplace is a closed wood-burning
+  stove, darker and gentler than the open hearth it replaces. Muffled rain is
+  a summer night's rain heard through a window, in place of rain on a tent.
+  The fires still crackle, since that is what a fire is, but far less sharply.
 - **The car no longer drops out.** Once a loop, about every 48 seconds, the
   rain on the windscreen vanished for two seconds and came back while the
   engine carried on. That stretch has been repaired.
