@@ -1,0 +1,185 @@
+#!/usr/bin/env python3
+"""
+Check every shipped loop for the defects that have actually shipped before.
+
+    python3 scripts/verify-sounds.py           # all; exits 1 on any failure
+    python3 scripts/verify-sounds.py rain car  # only those
+
+Each check is a real defect someone heard, not a style preference:
+
+  clip      Samples at full scale. Heard as a pop or crackle. (rain, 35 samples)
+  peak      True peak over the ceiling. Several layers are summed on the device,
+            so a hot layer clips the MIX even when it does not clip itself.
+  level     Median short-term loudness off target. Two sounds at their default
+            slider positions should be about equally loud. (the set spanned
+            20 dB.) Targets come from remaster-assets.py.
+  hole      The top of the spectrum collapsing while the bottom carries on -
+            heard as the sound dropping out and coming back. (car, -27 dB for
+            2.25 s, every 48 s)
+  pop       Loud transients recurring at a steady interval: one event the ear
+            learns to wait for. (rain, a drip 22 dB over the rain every 9.6 s)
+  seam      The loop wrap sounding different from every other moment in the
+            file. Judged against the file's own moment-to-moment variation, so
+            a gusty wind is not held to the standard of steady rain.
+  length    Not a whole number of seconds: something trimmed or padded the loop.
+
+Needs ffmpeg and numpy.
+"""
+import subprocess
+import sys
+from pathlib import Path
+
+import importlib.util
+
+import numpy as np
+
+SR = 48_000
+ASSETS = Path(__file__).resolve().parent.parent / "app/src/main/assets/sounds"
+
+# The level targets live in one place, the script that masters to them.
+_spec = importlib.util.spec_from_file_location(
+    "remaster", Path(__file__).resolve().parent / "remaster-assets.py")
+_remaster = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_remaster)
+target_for = _remaster.target_for
+LEVEL_TOL = 1.5
+CEILING_DBTP = -6.0
+PEAK_TOL = 0.5          # what Opus may put back over the limiter, measured
+HOLE_DB = 12.0          # spectral tilt drop that counts as a hole
+HOLE_MIN_S = 0.3
+POP_OVER_DB = 15.0
+POP_CV = 0.25           # coefficient of variation below which spacing is "steady"
+POP_MIN = 5
+
+
+def decode(path):
+    out = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-i", str(path),
+                          "-f", "f32le", "-ac", "2", "-ar", str(SR), "-"],
+                         check=True, capture_output=True).stdout
+    return np.frombuffer(out, dtype="<f4").reshape(-1, 2).astype(np.float64)
+
+
+def ebur128(path):
+    p = subprocess.run(["ffmpeg", "-nostdin", "-hide_banner", "-nostats", "-v", "info",
+                        "-i", str(path), "-af",
+                        "ebur128=peak=true:metadata=1,ametadata=mode=print:key=lavfi.r128.S",
+                        "-f", "null", "-"], capture_output=True)
+    s, tp = [], None
+    lines = p.stderr.decode("utf8", "replace").splitlines()
+    for i, line in enumerate(lines):
+        if "lavfi.r128.S=" in line:
+            try:
+                v = float(line.split("=")[-1])
+                if v > -70:
+                    s.append(v)
+            except ValueError:
+                pass
+        if line.strip().startswith("True peak:"):
+            for nxt in lines[i + 1:i + 3]:
+                if "Peak:" in nxt:
+                    tp = float(nxt.split()[1])
+    return float(np.median(s)), tp
+
+
+def band_db(mono, block, lo, hi):
+    m = (len(mono) // block) * block
+    fr = mono[:m].reshape(-1, block) * np.hanning(block)
+    p = np.abs(np.fft.rfft(fr, axis=1)) ** 2
+    f = np.fft.rfftfreq(block, 1 / SR)
+    return 10 * np.log10(p[:, (f >= lo) & (f < hi)].sum(axis=1) + 1e-20)
+
+
+def check(path):
+    fails = []
+    x = decode(path)
+    n = len(x)
+    mono = x.mean(axis=1)
+
+    if n % SR:
+        fails.append(f"length {n / SR:.4f}s is not whole seconds")
+
+    clipped = int((np.abs(x) >= 0.999).any(axis=1).sum())
+    if clipped:
+        fails.append(f"clip: {clipped} samples at full scale")
+
+    s50, tp = ebur128(path)
+    if tp is not None and tp > CEILING_DBTP + PEAK_TOL:
+        fails.append(f"peak: {tp:+.1f} dBTP over {CEILING_DBTP:.0f}")
+    target = target_for(path.stem)
+    if abs(s50 - target) > LEVEL_TOL:
+        fails.append(f"level: {s50:.1f} LUFS-S, target {target:.1f}±{LEVEL_TOL}")
+
+    # Hole: the treble falling away on its own. Both conditions, so neither a
+    # sound getting quieter as a whole (a wave receding: the treble drops but
+    # so does everything) nor a thunder roll (the bass rises, the treble does
+    # not move) counts - only the top vanishing while the bottom carries on.
+    block = 1200
+    high = band_db(mono, block, 3000, 16000)
+    tilt = high - band_db(mono, block, 30, 250)
+    bad = (tilt < np.median(tilt) - HOLE_DB) & (high < np.median(high) - HOLE_DB)
+    run_len, worst = 0, 0
+    for b in bad:
+        run_len = run_len + 1 if b else 0
+        worst = max(worst, run_len)
+    if worst * block / SR >= HOLE_MIN_S:
+        fails.append(f"hole: treble {HOLE_DB:.0f}+ dB down for {worst * block / SR:.2f}s")
+
+    # Pop: steady-interval loud transients.
+    b50 = 2400
+    m = (n // b50) * b50
+    pk = 20 * np.log10(np.abs(mono[:m]).reshape(-1, b50).max(axis=1) + 1e-12)
+    hot = np.where(pk > np.median(pk) + POP_OVER_DB)[0]
+    if len(hot):
+        groups = np.split(hot, np.where(np.diff(hot) > 4)[0] + 1)
+        t = np.array([g[0] * b50 / SR for g in groups])
+        if len(t) >= POP_MIN:
+            gaps = np.diff(t)
+            cv = gaps.std() / gaps.mean()
+            if cv < POP_CV:
+                fails.append(f"pop: {len(t)} transients every {gaps.mean():.1f}s (cv {cv:.2f})")
+
+    # Seam: how different are the 0.5 s either side of the wrap, compared with
+    # every other pair of adjacent 0.5 s windows in the file?
+    half = SR // 2
+    nw = n // half
+    w = mono[:nw * half].reshape(nw, half)
+    bands = [(30, 250), (250, 2000), (2000, 16000)]
+    prof = np.array([[band_db(row, half, lo, hi)[0] for lo, hi in bands] for row in w])
+    inner = np.abs(np.diff(prof, axis=0)).max(axis=1)
+    seam = np.abs(prof[0] - prof[-1]).max()
+    limit = max(np.percentile(inner, 99), 1.0)
+    if seam > limit:
+        fails.append(f"seam: {seam:.1f} dB step at the wrap, file's own p99 is {limit:.1f}")
+    # And no click: the sample step across the wrap must be ordinary.
+    steps = np.abs(np.diff(x, axis=0)).max(axis=1)
+    wrap = np.abs(x[0] - x[-1]).max()
+    if wrap > np.percentile(steps, 99.99):
+        fails.append(f"seam: click at the wrap ({wrap:.4f}, p99.99 step {np.percentile(steps, 99.99):.4f})")
+
+    return s50, tp, fails
+
+
+def main():
+    names = sys.argv[1:] or sorted(p.stem for p in ASSETS.glob("*.ogg"))
+    bad = 0
+    levels = []
+    for name in names:
+        s50, tp, fails = check(ASSETS / f"{name}.ogg")
+        levels.append(s50)
+        status = "ok  " if not fails else "FAIL"
+        print(f"{status} {name:13s} {s50:6.1f} LUFS-S  {tp:+5.1f} dBTP")
+        for f in fails:
+            print(f"       - {f}")
+        bad += bool(fails)
+    if len(levels) > 1:
+        # Spread at the default slider positions, which is what a listener
+        # hears: the enclosing sounds' files are offset on purpose.
+        at_default = [lv - _remaster.TARGET_OFFSET_DB.get(nm, 0.0) for nm, lv in zip(names, levels)]
+        print(f"\nlevel spread at default slider positions: "
+              f"{max(at_default) - min(at_default):.1f} dB across {len(levels)} sounds")
+    print(f"{len(names) - bad}/{len(names)} pass")
+    sys.exit(1 if bad else 0)
+
+
+if __name__ == "__main__":
+    main()

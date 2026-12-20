@@ -2,14 +2,17 @@
 """
 Measure the shipped loops and suggest a defaultVolume for each Sound.
 
-The recordings cannot all be normalised to the same perceived loudness: a
-sound whose peaks already sit at the ceiling (thunder) cannot be raised to the
-loudness of a steady one (rain) without a limiter that would squash it. See
-the comment in process-sounds.sh.
+The loops are now levelled to a common reference by remaster-assets.py, so
+this should print the nominal position for every sound. It is kept because it
+is the check that the app and the files agree: if a sound is ever re-processed
+and lands somewhere else, the residual is corrected here, at the slider's
+starting position, rather than by hand.
 
-So the residual difference is corrected in the app instead, at the slider's
-starting position. This prints the values to paste into Sound.kt, derived from
-EBU R128 integrated loudness of the actual assets.
+Measured the way the mastering measures - the median of the EBU R128
+short-term (3 s) loudness - not integrated loudness. Integrated loudness of a
+fire or a storm is dragged around by its loudest moments and its silences,
+and that is how the defaults came to range from 0.39 to 1.00 for files whose
+beds were only a few dB apart.
 
 Run after process-sounds.sh.
 """
@@ -27,14 +30,21 @@ ASSETS = Path(__file__).resolve().parent.parent / "app/src/main/assets/sounds"
 NOMINAL = 0.60
 LO, HI = 0.25, 1.00
 
+# Must match TARGET_S in remaster-assets.py.
+REFERENCE = -25.0
+
 
 def lufs(path):
+    """Median short-term loudness, LUFS-S, as remaster-assets.py measures it."""
     out = subprocess.run(
         ["ffmpeg", "-nostdin", "-hide_banner", "-nostats", "-v", "info",
-         "-i", str(path), "-af", "loudnorm=print_format=json", "-f", "null", "-"],
+         "-i", str(path), "-af",
+         "ebur128=metadata=1,ametadata=mode=print:key=lavfi.r128.S",
+         "-f", "null", "-"],
         capture_output=True, text=True).stderr
-    m = re.search(r'"input_i"\s*:\s*"(-?[\d.]+)"', out)
-    return float(m.group(1)) if m else None
+    vals = sorted(float(v) for v in re.findall(r"lavfi\.r128\.S=(-?[\d.]+)", out)
+                  if float(v) > -70)
+    return vals[len(vals) // 2] if vals else None
 
 
 def main():
@@ -50,11 +60,12 @@ def main():
             continue
         measured[f.stem] = v
 
-    # Reference = median, so the set as a whole keeps roughly the level the
-    # nominal slider position implies, instead of being dragged by an outlier.
-    ref = sorted(measured.values())[len(measured) // 2]
+    # The fixed reference the assets are mastered to and the generated noise
+    # is calibrated to - not the median of whatever is in the folder, which
+    # would quietly move every default whenever one sound was re-processed.
+    ref = REFERENCE
 
-    print(f"reference (median) = {ref:.2f} LUFS\n")
+    print(f"reference = {ref:.2f} LUFS-S\n")
     print(f"{'sound':14s} {'LUFS':>8s} {'vs ref':>8s}  defaultVolume")
     rows = []
     for name, v in sorted(measured.items(), key=lambda kv: kv[1]):

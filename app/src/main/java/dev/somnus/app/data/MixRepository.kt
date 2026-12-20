@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dev.somnus.app.audio.Effects
@@ -81,11 +82,18 @@ class MixRepository private constructor(private val appContext: Context) {
 
     private suspend fun restore() {
         val prefs = appContext.dataStore.data.first()
+        // Mixes stored before the files were re-levelled carry no version.
+        val levels = prefs[KEY_LEVELS_VERSION] ?: LevelMigration.UNVERSIONED
+        var migratedCurrent: MixDto? = null
+        var migratedSaved: SavedMixesDto? = null
 
         prefs[KEY_CURRENT_MIX]?.let { stored ->
             runCatching { json.decodeFromString<MixDto>(stored) }
                 .getOrNull()
-                ?.let { _currentMix.value = it.toMix() }
+                ?.let {
+                    _currentMix.value = LevelMigration.migrate(it.toMix(), levels)
+                    migratedCurrent = _currentMix.value.toDto()
+                }
         }
         prefs[KEY_MASTER_VOLUME]?.let { _masterVolume.value = it.coerceIn(0f, 1f) }
         prefs[KEY_EFFECTS]?.let { stored ->
@@ -96,8 +104,29 @@ class MixRepository private constructor(private val appContext: Context) {
             runCatching { json.decodeFromString<SavedMixesDto>(stored) }
                 .getOrNull()
                 ?.let { dto ->
-                    _savedMixes.value = dto.mixes.map { SavedMix(it.name, it.mix.toMix()) }
+                    _savedMixes.value = dto.mixes.map {
+                        SavedMix(it.name, LevelMigration.migrate(it.mix.toMix(), levels))
+                    }
+                    migratedSaved = SavedMixesDto(
+                        _savedMixes.value.map { SavedMixDto(it.name, it.mix.toDto()) },
+                    )
                 }
+        }
+
+        if (levels < LevelMigration.CURRENT) {
+            // The migrated mixes and the version that says they are migrated
+            // go in one transaction: a crash between two writes would either
+            // lose the migration or run it twice, and running it twice would
+            // turn every moved slider down by the level change again. Only
+            // what was read and migrated is written back; anything unreadable
+            // is left exactly as it was.
+            val current = migratedCurrent
+            val saved = migratedSaved
+            appContext.dataStore.edit {
+                if (current != null) it[KEY_CURRENT_MIX] = json.encodeToString(current)
+                if (saved != null) it[KEY_SAVED_MIXES] = json.encodeToString(saved)
+                it[KEY_LEVELS_VERSION] = LevelMigration.CURRENT
+            }
         }
         _loaded.value = true
     }
@@ -181,6 +210,9 @@ class MixRepository private constructor(private val appContext: Context) {
         private val KEY_SAVED_MIXES = stringPreferencesKey("saved_mixes")
         private val KEY_MASTER_VOLUME = floatPreferencesKey("master_volume")
         private val KEY_EFFECTS = stringPreferencesKey("effects")
+
+        /** Which master of the sound files the stored volumes were set against. */
+        private val KEY_LEVELS_VERSION = intPreferencesKey("levels_version")
 
         @Volatile
         private var instance: MixRepository? = null

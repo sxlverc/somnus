@@ -21,3 +21,6 @@ raw-sounds/
 .idea/
 *.iml
 .kotlin/
+
+# Written when verify-sounds.py imports remaster-assets.py
+__pycache__/

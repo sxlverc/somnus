@@ -10,6 +10,25 @@ takes everything between that heading and the next one.
 
 ## [0.6.0]
 
+- **The rain no longer pops.** Something on the deck where it was recorded
+  was being hit by a drip every nine or ten seconds, much louder than the
+  rain and loud enough to distort. It is now just another drop.
+- **The car no longer drops out.** Once a loop, about every 48 seconds, the
+  rain on the windscreen vanished for two seconds and came back while the
+  engine carried on. That stretch has been repaired.
+- **Every sound starts out about as loud as every other.** They used to be up
+  to 20 dB apart, so the same slider position meant something different for
+  every sound: the campfire was barely there even at full volume, while the
+  crickets were loud at a third. They now sit within half a decibel of each
+  other at their starting positions, and every slider has room in both
+  directions.
+- The campfire's loudest cracks and the storm's biggest claps have been
+  brought in, so they can be heard without being the thing that wakes you.
+  The rain under the thunder no longer drops away when it thunders.
+- Your saved mixes still sound the way you balanced them. A sound you had
+  turned up or down keeps the level you chose; a sound you had never touched
+  moves to its new starting position, since the old one was the problem.
+
 - **Beta, if you want it.** A switch in Settings hands you the unfinished
   things: pre-release versions from the update check, and any feature still
   being worked on. Leave it off and nothing changes - Somnus stays on stable
