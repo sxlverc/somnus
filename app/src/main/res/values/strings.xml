@@ -45,6 +45,7 @@
     <string name="my_mixes">My mixes</string>
     <string name="save_mix">Save mix</string>
     <string name="save_mix_title">Name this mix</string>
+    <string name="saved_mix_with_effects">with where you are</string>
     <string name="save">Save</string>
     <string name="cancel">Cancel</string>
     <string name="delete">Delete</string>
