@@ -44,6 +44,10 @@ CATEGORIES = {
     "crickets":     ["crickets night", "night insects ambience"],
     "wipers":       ["windshield wipers", "windscreen wiper car rain", "car rain interior"],
     "muffled_rain": ["rain inside tent", "rain on roof indoors", "muffled rain window"],
+    "train":        ["train interior", "train ride ambience"],
+    "airplane":     ["airplane cabin", "aircraft cabin interior"],
+    "fan":          ["electric fan", "fan room tone"],
+    "waterfall":    ["waterfall", "waterfall close"],
 }
 
 MIN_SECONDS = 60       # anything shorter loops too obviously

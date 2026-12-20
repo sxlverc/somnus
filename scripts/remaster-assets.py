@@ -82,7 +82,7 @@ SOURCE_REVS = {"rain": "149ed2a72fb9ad40e36553de8390adce3e48c414"}
 # process-sounds.sh, after SOURCE_REV. There is nothing older to repair them
 # from - their old masters are different recordings - so the fallback leaves
 # them exactly as they are; rebuild them with process-sounds.sh.
-FROM_ORIGINAL = {"muffled_rain", "campfire", "fireplace"}
+FROM_ORIGINAL = {"muffled_rain", "campfire", "fireplace", "train", "airplane", "fan", "waterfall"}
 
 # Level target, as the MEDIAN SHORT-TERM loudness (LUFS-S, 3 s windows).
 #

@@ -20,24 +20,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "somnus")
-
-@Serializable
-private data class LayerDto(val id: String, val volume: Float)
-
-@Serializable
-private data class MixDto(val layers: List<LayerDto> = emptyList())
-
-@Serializable
-private data class SavedMixDto(val name: String, val mix: MixDto)
-
-@Serializable
-private data class SavedMixesDto(val mixes: List<SavedMixDto> = emptyList())
-
-data class SavedMix(val name: String, val mix: Mix)
 
 /**
  * The single source of truth for what is playing and what has been saved.
@@ -52,8 +37,7 @@ data class SavedMix(val name: String, val mix: Mix)
  * drags therefore cost nothing but a flow emission; persistence happens in the
  * background and never blocks the UI.
  *
- * Sounds are persisted by their string id rather than by enum ordinal, so
- * reordering or renaming the [Sound] entries cannot corrupt a saved mix.
+ * How mixes are written is [MixCodec]'s business.
  */
 class MixRepository private constructor(private val appContext: Context) {
 
@@ -84,16 +68,14 @@ class MixRepository private constructor(private val appContext: Context) {
         val prefs = appContext.dataStore.data.first()
         // Mixes stored before the files were re-levelled carry no version.
         val levels = prefs[KEY_LEVELS_VERSION] ?: LevelMigration.UNVERSIONED
-        var migratedCurrent: MixDto? = null
-        var migratedSaved: SavedMixesDto? = null
+        var migratedCurrent: String? = null
+        var migratedSaved: String? = null
 
         prefs[KEY_CURRENT_MIX]?.let { stored ->
-            runCatching { json.decodeFromString<MixDto>(stored) }
-                .getOrNull()
-                ?.let {
-                    _currentMix.value = LevelMigration.migrate(it.toMix(), levels)
-                    migratedCurrent = _currentMix.value.toDto()
-                }
+            MixCodec.decodeMix(stored, levels)?.let {
+                _currentMix.value = it
+                migratedCurrent = MixCodec.encodeMix(it)
+            }
         }
         prefs[KEY_MASTER_VOLUME]?.let { _masterVolume.value = it.coerceIn(0f, 1f) }
         prefs[KEY_EFFECTS]?.let { stored ->
@@ -101,16 +83,10 @@ class MixRepository private constructor(private val appContext: Context) {
                 .onSuccess { _effects.value = it.coerced() }
         }
         prefs[KEY_SAVED_MIXES]?.let { stored ->
-            runCatching { json.decodeFromString<SavedMixesDto>(stored) }
-                .getOrNull()
-                ?.let { dto ->
-                    _savedMixes.value = dto.mixes.map {
-                        SavedMix(it.name, LevelMigration.migrate(it.mix.toMix(), levels))
-                    }
-                    migratedSaved = SavedMixesDto(
-                        _savedMixes.value.map { SavedMixDto(it.name, it.mix.toDto()) },
-                    )
-                }
+            MixCodec.decodeSaved(stored, levels)?.let {
+                _savedMixes.value = it
+                migratedSaved = MixCodec.encodeSaved(it)
+            }
         }
 
         if (levels < LevelMigration.CURRENT) {
@@ -123,8 +99,8 @@ class MixRepository private constructor(private val appContext: Context) {
             val current = migratedCurrent
             val saved = migratedSaved
             appContext.dataStore.edit {
-                if (current != null) it[KEY_CURRENT_MIX] = json.encodeToString(current)
-                if (saved != null) it[KEY_SAVED_MIXES] = json.encodeToString(saved)
+                if (current != null) it[KEY_CURRENT_MIX] = current
+                if (saved != null) it[KEY_SAVED_MIXES] = saved
                 it[KEY_LEVELS_VERSION] = LevelMigration.CURRENT
             }
         }
@@ -174,10 +150,29 @@ class MixRepository private constructor(private val appContext: Context) {
         persistCurrent()
     }
 
-    fun saveCurrentAs(name: String) {
+    /**
+     * Load a saved mix: its sounds, restricted to those that can play, and
+     * its effects if it was saved with them.
+     */
+    fun apply(saved: SavedMix, available: Set<Sound>) {
+        apply(saved.mix.restrictTo(available))
+        saved.effects?.let { setEffects(it) }
+    }
+
+    /**
+     * Save what is playing under [name], replacing a mix of the same name.
+     *
+     * With [withEffects], the effects are saved too - even when they are all
+     * off, so that loading the mix later turns off whatever is on by then and
+     * the scene comes back as it was. Without, loading it leaves the effects
+     * alone: someone who cannot see the effects should not have a saved mix
+     * quietly change them.
+     */
+    fun saveCurrentAs(name: String, withEffects: Boolean) {
         val trimmed = name.trim().ifEmpty { return }
         val existing = _savedMixes.value.filterNot { it.name.equals(trimmed, ignoreCase = true) }
-        _savedMixes.value = existing + SavedMix(trimmed, _currentMix.value)
+        val effects = if (withEffects) _effects.value else null
+        _savedMixes.value = existing + SavedMix(trimmed, _currentMix.value, effects)
         persistSaved()
     }
 
@@ -187,23 +182,18 @@ class MixRepository private constructor(private val appContext: Context) {
     }
 
     private fun persistCurrent() {
-        val dto = _currentMix.value.toDto()
+        val stored = MixCodec.encodeMix(_currentMix.value)
         scope.launch {
-            appContext.dataStore.edit { it[KEY_CURRENT_MIX] = json.encodeToString(dto) }
+            appContext.dataStore.edit { it[KEY_CURRENT_MIX] = stored }
         }
     }
 
     private fun persistSaved() {
-        val dto = SavedMixesDto(_savedMixes.value.map { SavedMixDto(it.name, it.mix.toDto()) })
+        val stored = MixCodec.encodeSaved(_savedMixes.value)
         scope.launch {
-            appContext.dataStore.edit { it[KEY_SAVED_MIXES] = json.encodeToString(dto) }
+            appContext.dataStore.edit { it[KEY_SAVED_MIXES] = stored }
         }
     }
-
-    private fun MixDto.toMix(): Mix =
-        Mix(layers.mapNotNull { dto -> Sound.byId(dto.id)?.let { Layer(it, dto.volume) } })
-
-    private fun Mix.toDto(): MixDto = MixDto(layers.map { LayerDto(it.sound.id, it.volume) })
 
     companion object {
         private val KEY_CURRENT_MIX = stringPreferencesKey("current_mix")

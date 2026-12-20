@@ -58,13 +58,20 @@ enum class Sound(
     MUFFLED_RAIN("muffled_rain", R.string.sound_muffled_rain, assetPath = "sounds/muffled_rain.ogg", defaultVolume = 0.89f, enclosure = 0.55f),
     CAR("car", R.string.sound_car, assetPath = "sounds/car.ogg", defaultVolume = 0.45f, enclosure = 1.0f),
     WIPERS("wipers", R.string.sound_wipers, assetPath = "sounds/wipers.ogg"),
+    // Places, like the car. At their 0.60 starting position they muffle the
+    // rest of the mix as much as the car does at its 0.45 (0.75 x 0.60), so
+    // their files need no level offset.
+    TRAIN("train", R.string.sound_train, assetPath = "sounds/train.ogg", enclosure = 0.75f),
+    AIRPLANE("airplane", R.string.sound_airplane, assetPath = "sounds/airplane.ogg", enclosure = 0.75f),
+    FAN("fan", R.string.sound_fan, assetPath = "sounds/fan.ogg"),
     CAMPFIRE("campfire", R.string.sound_campfire, assetPath = "sounds/campfire.ogg"),
     FIREPLACE("fireplace", R.string.sound_fireplace, assetPath = "sounds/fireplace.ogg"),
     RAINFOREST("rainforest", R.string.sound_rainforest, assetPath = "sounds/rainforest.ogg"),
+    CRICKETS("crickets", R.string.sound_crickets, assetPath = "sounds/crickets.ogg"),
     WIND("wind", R.string.sound_wind, assetPath = "sounds/wind.ogg"),
     OCEAN("ocean", R.string.sound_ocean, assetPath = "sounds/ocean.ogg"),
     STREAM("stream", R.string.sound_stream, assetPath = "sounds/stream.ogg"),
-    CRICKETS("crickets", R.string.sound_crickets, assetPath = "sounds/crickets.ogg"),
+    WATERFALL("waterfall", R.string.sound_waterfall, assetPath = "sounds/waterfall.ogg"),
     // The generators are calibrated to the same loudness reference the recorded
     // assets are measured against, so these sit at the nominal slider position.
     BROWN_NOISE("brown_noise", R.string.sound_brown_noise, noise = NoiseKind.BROWN, defaultVolume = 0.60f),

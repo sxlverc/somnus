@@ -145,7 +145,8 @@ fun MixerScreen(
                 items(savedMixes) { saved ->
                     SavedMixRow(
                         saved = saved,
-                        onApply = { repository.apply(saved.mix.restrictTo(available)) },
+                        showEffects = beta,
+                        onApply = { repository.apply(saved, available) },
                         onDelete = { repository.delete(saved.name) },
                     )
                 }
@@ -165,7 +166,8 @@ fun MixerScreen(
         SaveMixDialog(
             onDismiss = { showSaveDialog = false },
             onSave = {
-                repository.saveCurrentAs(it)
+                // Effects are saved only where they can be seen; see saveCurrentAs.
+                repository.saveCurrentAs(it, withEffects = beta)
                 showSaveDialog = false
             },
         )
@@ -246,7 +248,12 @@ private fun PresetRow(available: Set<Sound>, onApply: (Mix) -> Unit) {
 }
 
 @Composable
-private fun SavedMixRow(saved: SavedMix, onApply: () -> Unit, onDelete: () -> Unit) {
+private fun SavedMixRow(
+    saved: SavedMix,
+    showEffects: Boolean,
+    onApply: () -> Unit,
+    onDelete: () -> Unit,
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -257,10 +264,14 @@ private fun SavedMixRow(saved: SavedMix, onApply: () -> Unit, onDelete: () -> Un
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val names = saved.mix.layers.map { stringResource(it.sound.labelRes) }
+        // Say so when loading this mix will also move the effects, so that
+        // the change is not a surprise.
+        val withEffects = showEffects && saved.effects?.isNeutral == false
         Column(modifier = Modifier.weight(1f)) {
             Text(saved.name, style = MaterialTheme.typography.bodyLarge)
             Text(
-                names.joinToString(" + "),
+                names.joinToString(" + ") +
+                    if (withEffects) " · " + stringResource(R.string.saved_mix_with_effects) else "",
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

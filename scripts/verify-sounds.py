@@ -62,7 +62,7 @@ POP_OVER_DB = 15.0
 POP_CV = 0.25           # coefficient of variation below which spacing is "steady"
 POP_MIN = 5
 # Sounds whose job is to be featureless, held to no pops and no clicks at all.
-STEADY = {"rain", "car", "ocean", "crickets", "rainforest"}
+STEADY = {"rain", "car", "ocean", "crickets", "rainforest", "train", "airplane", "fan", "waterfall"}
 CLICK_OVER_DB = 16.0    # treble peak over its own surrounding 200 ms
 CLICK_GONE_DB = 6.0     # ...and back within this of it 5 ms later: a click, not an onset
 TICK_DB = 6.0           # treble at the wrap over the 200 ms around it
