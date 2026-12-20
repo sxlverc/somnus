@@ -28,8 +28,11 @@ def normalise(cat, d):
             "author": d.get("username", "?"),
             "page": d.get("url") or f"https://freesound.org/s/{d.get('id')}/",
             "seconds": d.get("duration"),
+            # Freesound reports bitdepth 0 for a lossy original, which has
+            # no such thing. Say nothing rather than "0-bit".
             "detail": (f"{d.get('samplerate', 0) / 1000:.1f} kHz / "
-                       f"{d.get('bitdepth', '?')}-bit / {d.get('channels', '?')} ch "
+                       + (f"{d['bitdepth']}-bit / " if d.get("bitdepth") else "")
+                       + f"{d.get('channels', '?')} ch "
                        f"{(d.get('type') or '').upper()}"),
             "source": "Freesound (original)",
         }
@@ -58,8 +61,8 @@ def main():
         "CC0 requires no attribution; these credits are given anyway, out of respect",
         "for the people who made the recordings.",
         "",
-        "Sources are trimmed, cross-faded into seamless loops, de-popped and brought",
-        "to a common level by `scripts/process-sounds.sh`, so the shipped files differ",
+        "Sources are trimmed, cross-faded into seamless loops and brought to a common",
+        "level by `scripts/process-sounds.sh`, so the shipped files differ",
         "substantially from the originals linked below.",
         "",
         "| Sound | Recording | By | Source | Original |",

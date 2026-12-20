@@ -10,8 +10,9 @@ you do not, because the originals need a Freesound OAuth credential and the
 only unauthenticated copies are ~10.5 kHz previews - worse than the 160 kbps
 masters already in the tree.
 
-It reads the shipped Opus loops (pinned to SOURCE_REV, so it is safe to run
-again), repairs them, and writes them back. That costs
+It reads the shipped Opus loops (pinned to SOURCE_REV, or for a sound whose
+loop was re-cut since, to SOURCE_REVS, so it is safe to run again), repairs
+them, and writes them back. That costs
 one extra encode generation, which was measured before relying on it: on
 rain, campfire and stream, re-encoding the shipped master at 160 kbps moved no
 band of the spectrum (24 bands, 40 Hz-20 kHz) by more than 0.04 dB. The
@@ -64,6 +65,17 @@ ASSETS = ROOT / "app/src/main/assets/sounds"
 # this twice would repair the repairs and level the levelled, and the output
 # would depend on how many times someone had run it.
 SOURCE_REV = "f7a019b"
+
+# Sounds whose loop changed after SOURCE_REV, read from where they were made.
+#
+# rain: the recording at SOURCE_REV had something dripping onto the
+# microphone every nine seconds and some 150 short sharp clicks besides; a
+# repair took the drip down but could not touch the clicks. Its replacement,
+# Heavy Rain On Plastic Roof by richwise, was cut into a loop on the branch of
+# pull request #10, and this is that loop. GitHub keeps a pull request's
+# commits after its branch is deleted, but a clone does not fetch them: if
+# yours lacks it, `git fetch origin pull/10/head` brings it back.
+SOURCE_REVS = {"rain": "149ed2a72fb9ad40e36553de8390adce3e48c414"}
 
 # Level target, as the MEDIAN SHORT-TERM loudness (LUFS-S, 3 s windows).
 #
@@ -172,15 +184,15 @@ DUCKING_REVIEWED_S = {
     "campfire": 0.7,
 }
 
-# Transients that are defects rather than content, and how far above the bed
-# they may stay (dB, against the median 50 ms peak). Sounds whose transients
-# ARE the content - thunder, fire - are handled by the crest stage instead.
-#
-# Only where a defect was measured. rain: a splat on the deck every ~9.6 s,
-# 25 per loop, 22 dB over the rain and 35 samples past full scale.
-DEPOP = {"rain": 12.0}
-
 BITRATE = "160k"
+
+# A loop already this close to its target, needing no repair and no crest
+# work, is left exactly as it is instead of being encoded again. Not to save
+# time: re-encoding an Opus file that only needs a fraction of a decibel is
+# all cost. Opus stores each band's energy on a grid, so a small gain mostly
+# snaps back onto the old grid points - measured on rain, -0.18 dB went in
+# and -0.02 dB came out - while the extra generation is paid in full.
+LEAVE_WITHIN_DB = 0.25
 
 
 # ----------------------------------------------------------------- utilities
@@ -355,26 +367,6 @@ def patch_highband(x, start, end, ramp, crossover, donor, guard):
     return low + high, f"high band {start:.2f}-{end:.2f}s replaced from {donor:.1f}s, {db(target / have):+.1f} dB"
 
 
-def depop(x, over_db, hold_ms=20):
-    """
-    Bring isolated transients down to `over_db` above the sound's own bed.
-
-    The bed is the median 50 ms peak, so this follows the recording rather
-    than an absolute level and never touches the body of the sound.
-    """
-    pk = block_peak_db(x)
-    nb = len(pk) // 50
-    bed = float(np.median(pk[:nb * 50].reshape(nb, 50).max(axis=1)))
-    thr = bed + over_db
-    need = np.minimum(0.0, thr - pk)
-    hits = int((need < -0.5).sum())
-    # Through share_reduction, so a drip that is all treble does not take the
-    # bass of the rain down with it.
-    out, worst = share_reduction(x, need, hold_ms)
-    return out, (f"depop >{thr:.1f} dBFS (bed {bed:.1f}+{over_db:.0f}): {hits} ms reduced, "
-                 f"most taken low {worst[0]:.1f} / mid {worst[1]:.1f} / high {worst[2]:.1f} dB")
-
-
 def crest_curve(pk, s50, max_crest, knee=6.0):
     """
     Per-millisecond gain reduction (dB, <= 0) that brings the true peak to
@@ -399,7 +391,7 @@ def crest_curve(pk, s50, max_crest, knee=6.0):
     return gr, f"crest {tp - s50:.1f} -> {max_crest:.0f} dB (ratio {ratio:.2f}:1)"
 
 
-# Crossovers for the crest stage and the de-popper. A thunder roll is bass;
+# Crossovers for the crest stage. A thunder roll is bass;
 # the rain under it is treble. One broadband compressor keyed on the roll
 # turned the rain down 15 dB with it - measured on the storm at 30.8 s - which
 # is heard as the rain dropping out every time it thunders.
@@ -526,11 +518,19 @@ def ducked_seconds(before, after, block=960):
 
 # ---------------------------------------------------------------------- main
 
+def source_bytes(name):
+    """The pinned master of `name`, as stored in git, or None if this clone lacks it."""
+    rev = SOURCE_REVS.get(name, SOURCE_REV)
+    got = subprocess.run(["git", "-C", str(ROOT), "show",
+                          f"{rev}:app/src/main/assets/sounds/{name}.ogg"],
+                         capture_output=True)
+    return got.stdout if got.returncode == 0 else None
+
+
 def source(name):
-    """Decode the pinned master of `name` from git."""
-    blob = run(["git", "-C", str(ROOT), "show",
-                f"{SOURCE_REV}:app/src/main/assets/sounds/{name}.ogg"]).stdout
-    return decode_bytes(blob)
+    """Decode the pinned master of `name`, or None if this clone lacks it."""
+    blob = source_bytes(name)
+    return None if blob is None else decode_bytes(blob)
 
 
 def decode_bytes(blob):
@@ -541,17 +541,16 @@ def decode_bytes(blob):
 
 def finish(name, x, notes):
     """
-    Everything after the loop exists: de-pop, crest, level, limit.
+    Everything after the loop exists: crest, level, limit.
 
     Shared by both entry points, so a sound comes out the same whether it was
     cut from the original recording or repaired from the shipped master.
+    Returns the result and whether it was already finished: nothing to
+    repair, no crest work, a gain under LEAVE_WITHIN_DB and next to no
+    limiting.
     """
     n0 = len(x)
     before = x
-    if name in DEPOP:
-        x, note = depop(x, DEPOP[name])
-        notes.append(note)
-
     s50 = median_short_loudness(x)
     crest, hold = default_crest(name), HOLD_MS.get(name, DEFAULT_HOLD_MS)
     crest_in = float(block_peak_db(x).max()) - s50
@@ -587,7 +586,8 @@ def finish(name, x, notes):
     print(f"{name:13s} S50 {s50:6.1f} -> {out_s50:6.1f}  gain {gain:+5.1f} dB  limit {lim:4.1f} dB")
     for note in notes:
         print(f"{'':16s}{note}")
-    return x
+    finished = not notes and abs(gain) < LEAVE_WITHIN_DB and lim < 0.5
+    return x, finished
 
 
 def write(x, path):
@@ -598,13 +598,26 @@ def write(x, path):
 
 def from_master(name, dry):
     x = source(name)
+    if x is None:
+        rev = SOURCE_REVS.get(name, SOURCE_REV)
+        print(f"{name}: its source ({rev[:9]}) is not in this clone, left as it is."
+              + (" `git fetch origin pull/10/head` restores it." if name in SOURCE_REVS else ""))
+        return
     notes = []
     for fn, kw in REPAIRS.get(name, []):
         x, note = globals()[fn](x, **kw)
         notes.append(note)
-    x = finish(name, x, notes)
+    x, finished = finish(name, x, notes)
+    if finished:
+        print(f"{'':16s}already finished: the source is shipped as it is, not encoded again")
+        x = None
     if not dry:
-        write(x, ASSETS / f"{name}.ogg")
+        path = ASSETS / f"{name}.ogg"
+        if x is None:
+            # As it is: so a re-run restores the pinned source byte for byte.
+            path.write_bytes(source_bytes(name))
+        else:
+            write(x, path)
 
 
 def crossfade_loop(window, loop_s, xf_s):
@@ -634,7 +647,9 @@ def from_wav(name, wav, out, loop_s, xf_s, dry):
     x = crossfade_loop(decode_bytes(Path(wav).read_bytes()), loop_s, xf_s)
     # No REPAIRS here: those patch defects at fixed times in the old masters.
     # A fresh cut has its window chosen to avoid them instead.
-    x = finish(name, x, [])
+    # Always written: a fresh cut has never been encoded, so there is nothing
+    # to leave as it is.
+    x, _ = finish(name, x, [])
     if not dry:
         write(x, Path(out))
 

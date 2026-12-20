@@ -59,7 +59,7 @@ object LevelMigration {
      * short-term loudness. From scripts/remaster-assets.py's input and output.
      */
     internal val V2_CHANGE_DB: Map<String, Float> = mapOf(
-        "rain" to 3.2f,           // -28.4 -> -25.1 LUFS
+        "rain" to 3.6f,           // -28.4 -> -24.8 LUFS (the new recording)
         "thunderstorm" to 17.1f,  // -42.1 -> -25.0
         "muffled_rain" to 4.2f,   // -32.6 -> -28.4 (kept 3.4 dB under: its slider also drives the muffle)
         "car" to -0.3f,           // -22.1 -> -22.4 (kept 2.5 dB over, same reason)

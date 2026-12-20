@@ -16,9 +16,9 @@
 #    dip ~3 dB in the middle of every wrap. qsin keeps perceived level flat.
 #
 # 2. EVERYTHING AFTER THE LOOP is done by scripts/remaster-assets.py, which
-#    this hands a lossless loop to: de-popping, crest control, levelling and
-#    limiting, then the Opus encode. One implementation, shared with the
-#    repair path, so a sound comes out the same however it was produced.
+#    this hands a lossless loop to: crest control, levelling and limiting,
+#    then the Opus encode. One implementation, shared with the repair path,
+#    so a sound comes out the same however it was produced.
 #
 #    It used to be done here, with ffmpeg, and it went wrong in ways that
 #    shipped. The gain was min(loudness headroom, peak headroom), so a single
@@ -67,8 +67,12 @@ RUMBLE="highpass=f=30:poles=2,highpass=f=30:poles=2"
 # once every 48 s. The window was moved using measurements of the shipped
 # master; run verify-sounds.py on the result, since the rest of the take past
 # 159 s has not been measured.
+#
+# rain starts at 140 s of Heavy Rain On Plastic Roof: the master is clean
+# throughout, but its only six sharp transients fall between 390 s and 410 s,
+# and this window ends before them.
 CONFIG="
-rain          20 240 10
+rain         140 240 10
 thunderstorm   5 200 12
 muffled_rain 150 270 12
 car          112  48  6

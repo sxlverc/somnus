@@ -273,20 +273,40 @@ class ReverbProcessor : BaseAudioProcessor() {
         const val ALLPASS_FEEDBACK = 0.5f
 
         /**
-         * Scaling into the network, so the wet signal comes out at roughly the
-         * level that went in. Four combs at this feedback have a combined gain
-         * of around thirty; Freeverb's 0.015 for eight combs doubles for four.
+         * Scaling into the network, set so the reflections land about 12 dB
+         * under the dry signal at the top of the control.
+         *
+         * This was 0.030, reasoned from the combs' combined gain of around
+         * thirty. That figure is the gain for a steady tone, and nothing here
+         * plays one: rain, fire and wind are noise, and a comb sums delayed
+         * copies of noise that do not line up, so they add in power rather
+         * than in amplitude. The real gain for this material is nearer four,
+         * and the measured result was reflections 22 dB down - a room nobody
+         * could hear, behind a control whose only audible effect was the 2.5 dB
+         * the dry path was giving up for it.
+         *
+         * See EffectsMeasurementTest, which reports the level this produces.
          */
-        const val INPUT_GAIN = 0.030f
+        const val INPUT_GAIN = 0.092f
 
         /** Wet level at the top of the control. */
         const val WET_MAX = 0.45f
 
-        /** How much dry signal is given up at the top of the control. */
-        const val DRY_LOSS = 0.25f
+        /**
+         * How much dry signal is given up at the top of the control.
+         *
+         * Only enough to hold the level steady. Dry and wet are uncorrelated,
+         * so they add in power: at the wet level above, giving up this much
+         * leaves the sum within a tenth of a dB of the dry signal across the
+         * whole travel. It was 0.25, which was a far larger cut than the wet
+         * signal of the time was replacing, so asking for a bigger room made
+         * the mix quieter and did very little else.
+         */
+        const val DRY_LOSS = 0.03f
 
         /**
-         * Per-frame glide: ~400 ms to settle at 48 kHz.
+         * Per-frame glide: a time constant of ~400 ms at 48 kHz, so a change
+         * arrives over about two seconds.
          *
          * Ten times slower than the muffle's, because this fades the tail out
          * as well as the wet level. At the muffle's rate a room being turned

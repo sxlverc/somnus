@@ -18,6 +18,12 @@ Each check is a real defect someone heard, not a style preference:
             2.25 s, every 48 s)
   pop       Loud transients recurring at a steady interval: one event the ear
             learns to wait for. (rain, a drip 22 dB over the rain every 9.6 s)
+  click     In a sound meant to be featureless, any isolated pop or sharp
+            click at all, regular or not. (rain: a repair took its drip down
+            and left ~150 sharp clicks, which were still heard as popping; the
+            pop check above no longer saw them, because they were not regular.)
+            Only for STEADY sounds: a fire, a storm, a stream or rain on a
+            tent is made of transients.
   seam      The loop wrap sounding different from every other moment in the
             file. Judged against the file's own moment-to-moment variation, so
             a gusty wind is not held to the standard of steady rain.
@@ -50,6 +56,10 @@ HOLE_MIN_S = 0.3
 POP_OVER_DB = 15.0
 POP_CV = 0.25           # coefficient of variation below which spacing is "steady"
 POP_MIN = 5
+# Sounds whose job is to be featureless, held to no pops and no clicks at all.
+STEADY = {"rain", "car", "ocean", "crickets", "rainforest"}
+CLICK_OVER_DB = 16.0    # treble peak over its own surrounding 200 ms
+CLICK_GONE_DB = 6.0     # ...and back within this of it 5 ms later: a click, not an onset
 
 
 def decode(path):
@@ -87,6 +97,36 @@ def band_db(mono, block, lo, hi):
     p = np.abs(np.fft.rfft(fr, axis=1)) ** 2
     f = np.fft.rfftfreq(block, 1 / SR)
     return 10 * np.log10(p[:, (f >= lo) & (f < hi)].sum(axis=1) + 1e-20)
+
+
+def transients(mono):
+    """
+    Pops: 10 ms blocks 15 dB over the median. Sharp clicks: 1 ms treble peaks
+    CLICK_OVER_DB over their own surrounding 200 ms that are gone 5 ms later.
+    Both circular, since a click across the wrap is heard all the same.
+    """
+    b10 = SR // 100
+    m = (len(mono) // b10) * b10
+    lv = 10 * np.log10((mono[:m].reshape(-1, b10) ** 2).mean(axis=1) + 1e-20)
+    loud = np.where(lv - np.median(lv) > POP_OVER_DB)[0]
+    pops = 0 if len(loud) == 0 else 1 + int((np.diff(loud) > 30).sum())
+
+    spec = np.fft.rfft(mono)
+    spec[np.fft.rfftfreq(len(mono), 1 / SR) < 2000] = 0
+    treble = np.fft.irfft(spec, len(mono))
+    b1 = SR // 1000
+    m = (len(treble) // b1) * b1
+    pk = 20 * np.log10(np.abs(treble[:m]).reshape(-1, b1).max(axis=1) + 1e-12)
+    windows = np.lib.stride_tricks.sliding_window_view(np.pad(pk, 100, mode="wrap"), 201)
+    local = np.median(windows, axis=1)
+    clicks, last = 0, -20
+    for i in np.where(pk - local >= CLICK_OVER_DB)[0]:
+        if i - last < 20:
+            continue
+        if pk[(i + 5) % len(pk)] - local[i] < CLICK_GONE_DB:
+            clicks += 1
+            last = i
+    return pops, clicks
 
 
 def check(path):
@@ -137,6 +177,11 @@ def check(path):
             cv = gaps.std() / gaps.mean()
             if cv < POP_CV:
                 fails.append(f"pop: {len(t)} transients every {gaps.mean():.1f}s (cv {cv:.2f})")
+
+    if path.stem in STEADY:
+        pops, clicks = transients(mono)
+        if pops or clicks:
+            fails.append(f"click: {pops} pops and {clicks} sharp clicks in a sound meant to be featureless")
 
     # Seam: how different are the 0.5 s either side of the wrap, compared with
     # every other pair of adjacent 0.5 s windows in the file?
